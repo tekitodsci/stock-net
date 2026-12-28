@@ -96,7 +96,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <div class="ctl">
     <input type="text" id="q" list="names" placeholder="会社名で探す（例：トヨタ）" autocomplete="off" aria-label="会社名で探す">
     <datalist id="names"></datalist>
-    <label>表示する範囲 <select id="range"><option value="P">プライム市場の会社と、有報を出していない団体</option><option value="L">上場会社と、有報を出していない団体</option><option value="A">すべて（非上場の有報提出会社も）</option></select></label>
+    <label>表示する範囲 <select id="range"><option value="P">プライム市場の会社と、非上場の株主（銀行・保険など）</option><option value="L">上場会社すべてと、非上場の株主（銀行・保険など）</option></select></label>
     <span class="seg" role="group" aria-label="広げる段数"><button type="button" data-hop="1" aria-pressed="true">1段</button><button type="button" data-hop="2" aria-pressed="false">2段</button></span>
     <label class="ck"><input type="checkbox" id="useSh" checked><i style="background:var(--sh)"></i>大株主</label>
     <label class="ck"><input type="checkbox" id="useCs" checked><i style="background:var(--cs)"></i>政策保有</label>
@@ -134,7 +134,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const track=(event,params={})=>{try{(window.dataLayer=window.dataLayer||[]).push({event,...params})}catch(e){}};
 function status(m,err){$('status').textContent=m;$('status').classList.toggle('err',!!err)}
 const S={d:null,sel:null,hop:1,range:'P',useSh:true,useCs:true,tab:'mutual'};
-const KINDS=[['P','プライム','#1d4e89'],['S','スタンダード','#2a9d8f'],['G','グロース','#e9a23b'],['L','上場（市場区分は不明）','#577590'],['U','非上場の有報提出会社','#8d99ae'],['O','有報を出していない会社・団体（銀行・生保など）','#b5179e']];
+const KINDS=[['P','プライム','#1d4e89'],['S','スタンダード','#2a9d8f'],['G','グロース','#e9a23b'],['L','上場（市場区分は不明）','#577590'],['U','非上場で有報を出している会社（銀行・損保など）','#8d99ae'],['O','有報を出していない会社・団体（銀行・生保など）','#b5179e']];
 const kcol=Object.fromEntries(KINDS.map(k=>[k[0],k[2]])),kname=Object.fromEntries(KINDS.map(k=>[k[0],k[1]]));
 let N,kindOf,deg,pairs,out,inn;
 
@@ -156,7 +156,7 @@ function useData(d,label){
   track('load_data',{ticker_count:d.docs,page:'companies'});
   $('empty').hidden=true;$('legend').hidden=false;draw();renderArt();renderTabs();renderPanel();
 }
-const visible=i=>{const k=kindOf[i];if(S.range==='A')return true;if(k==='O')return true;if(S.range==='L')return k!=='U';return k==='P'};
+const visible=i=>{const k=kindOf[i];if(k==='O'||k==='U'||S.range==='L')return true;return k==='P'};
 const edgeOn=p=>(S.useSh&&p.sh)||(S.useCs&&p.cs);
 const nbrs=i=>{const s=new Map();for(const e of out[i])s.set(e.to,1);for(const e of inn[i])s.set(e.from,1);return[...s.keys()]};
 const pairOf=(a,b)=>pairs.get(a<b?a+'_'+b:b+'_'+a);
@@ -167,8 +167,8 @@ function pick(){
   if(S.sel==null){
     const L=[...pairs.values()].filter(p=>p.mut&&edgeOn(p)&&visible(p.a)&&visible(p.b)).sort((x,y)=>y.w-x.w).slice(0,110);
     for(const p of L){ids.add(p.a);ids.add(p.b)}
-    return{ids:[...ids],links:L};
     $('cap').textContent=L.length?'互いに株を持ち合っている組み合わせのうち、つながりの強い上位'+L.length+'組':'';
+    return{ids:[...ids],links:L};
   }else{
     const c=S.sel;ids.add(c);
     const first=nbrs(c).filter(j=>visible(j)&&edgeOn(pairOf(c,j))).sort((x,y)=>pairOf(c,y).w-pairOf(c,x).w).slice(0,60);
@@ -307,7 +307,8 @@ function renderPanel(){
 }
 
 /* ---------- 入力 ---------- */
-function findName(v){v=v.trim();if(!v)return null;const nv=v.replace(/株式会社|\s/g,'');let i=N.findIndex(n=>n[0]===v);if(i<0)i=N.findIndex(n=>n[2]===v);if(i<0)i=N.findIndex(n=>n[1]==='c'&&n[0].replace(/\s/g,'').includes(nv));if(i<0)i=N.findIndex(n=>n[0].replace(/\s/g,'').includes(nv));return i<0?null:i}
+function findName(v){v=v.trim();if(!v)return null;const nv=v.replace(/株式会社|\s/g,'');let i=N.findIndex(n=>n[0]===v);if(i<0)i=N.findIndex(n=>n[2]===v);if(i>=0)return i;
+  const hits=N.map((n,j)=>[j,n]).filter(([j,n])=>n[0].replace(/\s/g,'').includes(nv)).sort((a,b)=>(b[1][2]?1:0)-(a[1][2]?1:0)||(a[1][0].startsWith(nv)?0:1)-(b[1][0].startsWith(nv)?0:1)||deg[b[0]]-deg[a[0]]);return hits.length?hits[0][0]:null}
 $('q').addEventListener('change',()=>{if(!S.d)return;const i=findName($('q').value);if(i==null){status(`「${$('q').value}」は見つかりませんでした`,true);return}$('q').value='';select(i)});
 $('range').onchange=()=>{S.range=$('range').value;track('change_setting',{setting:'co_range_'+S.range});if(S.d){draw();renderPanel()}};
 document.querySelectorAll('[data-hop]').forEach(b=>b.onclick=()=>{S.hop=+b.dataset.hop;document.querySelectorAll('[data-hop]').forEach(x=>x.setAttribute('aria-pressed',x===b));if(S.d)draw()});
