@@ -300,9 +300,11 @@ if __name__ == "__main__":
     import subprocess, sys
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", "xlrd"], check=False)
     raw = None
-    if os.path.exists("data_j.xls"):      # 手で落としたファイルを左のファイル欄に置いた場合
-        raw = open("data_j.xls", "rb").read()
-    else:
+    for local in ("data_j.xlsx", "data_j.xls"):   # 手で落としたファイルを左のファイル欄に置いた場合
+        if os.path.exists(local):
+            raw = open(local, "rb").read()
+            break
+    if raw is None:
         try:
             x = requests.get("https://www.jpx.co.jp/markets/statistics-equities/misc/tvdivq0000001vg2-att/data_j.xls", timeout=60,
                              headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
@@ -310,12 +312,12 @@ if __name__ == "__main__":
             raw = x.content
         except Exception as e:
             print("東証の銘柄一覧を取れませんでした:", e)
-    if raw and raw[:4] == b"\xd0\xcf\x11\xe0":
-        jpx = pd.read_excel(io.BytesIO(raw), dtype=str, engine="xlrd")
+    if raw and raw[:4] in (b"\xd0\xcf\x11\xe0", b"PK\x03\x04"):
+        jpx = pd.read_excel(io.BytesIO(raw), dtype=str, engine="xlrd" if raw[:2] != b"PK" else "openpyxl")
         print(f"東証の銘柄一覧：{len(jpx)}銘柄")
     else:
         print("東証の銘柄一覧を読めませんでした。https://www.jpx.co.jp/markets/statistics-equities/misc/01.html から"
-              "「東証上場銘柄一覧」（data_j.xls）を落とし、Colabの左のファイル欄に入れてから、もう一度▶を押してください。")
+              "「東証上場銘柄一覧」（data_j.xlsx）を落とし、Colabの左のファイル欄に入れてから、もう一度▶を押してください。")
 
     out = build(docs, parsed, jpx)
     with open("companies.json", "w", encoding="utf-8") as f:
