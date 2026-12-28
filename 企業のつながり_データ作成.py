@@ -19,7 +19,7 @@ APIキー = "ここにAPIキーを貼る"
 さかのぼる日数 = 400       # この日数のあいだに出た有報のうち、各社いちばん新しいものを使う
 待ち時間 = 0.3             # 1回の取得ごとに待つ秒数（EDINETに負担をかけないため）
 
-import io, os, re, json, time, zipfile, datetime, unicodedata
+import io, os, re, html, json, time, zipfile, datetime, unicodedata
 import pandas as pd
 
 # ---------------- 名前のそろえ方と分類 ----------------
@@ -27,25 +27,32 @@ CORP = re.compile(r"株式会社|有限会社|合同会社|合資会社|合名�
 PAREN = re.compile(r"\([^()]*\)")
 
 
-def clean_name(s):
-    """表示用：全角半角をそろえ、括弧の中（信託口・常任代理人など）を除く。"""
-    s = unicodedata.normalize("NFKC", str(s)).strip()
+TAIL = re.compile(r"(\s*(※|\*|注)?\s*\d{1,2}|\s*※|\s*\*+|第\d+(回|種)[^\s]*株式|優先株式|普通株式|無限責任組合員.*)$")
+
+
+def base(s):
+    """記号の化け（&amp;）・全角半角・括弧・末尾の注記番号や株式の種類を取り除く。"""
+    s = unicodedata.normalize("NFKC", html.unescape(html.unescape(str(s)))).strip()
     while PAREN.search(s):
         s = PAREN.sub("", s)
-    s = CORP.sub("", s)
-    return re.sub(r"\s+", " ", s).strip()
+    for _ in range(3):
+        s = TAIL.sub("", s).strip()
+    return s
+
+
+def clean_name(s):
+    """表示用：会社の種類（株式会社など）も除いた名前。"""
+    return re.sub(r"\s+", " ", CORP.sub("", base(s))).strip()
 
 
 def norm(s):
     """名寄せ用のキー：会社の種類・括弧・空白・中黒などを除き、英字は大文字に。"""
-    s = unicodedata.normalize("NFKC", str(s))
-    s = PAREN.sub("", s)
-    s = CORP.sub("", s)
+    s = CORP.sub("", base(s))
     s = re.sub(r"[\s・･\.,，、'’]", "", s)
     return s.upper()
 
 
-CUSTODY = re.compile(r"信託口|マスタートラスト|カストディ|資産管理サービス|常任代理人|STATE STREET|NORTHERN TRUST|JP ?MORGAN|"
+CUSTODY = re.compile(r"信託口|投信口|証券$|証券 |短資|証券金融|マスタートラスト|カストディ|資産管理サービス|常任代理人|STATE STREET|NORTHERN TRUST|JP ?MORGAN|"
                      r"BNY|BANK OF NEW YORK|MELLON|CITIBANK|HSBC|SSBTC|GOLDMAN|MORGAN STANLEY|BARCLAYS|UBS AG|BNP PARIBAS|"
                      r"SMBC日興証券|野村證券|大和証券|みずほ証券|楽天証券|SBI証券|松井証券|マネックス証券|auカブコム証券", re.I)
 ESOP = re.compile(r"持株会")
@@ -59,7 +66,9 @@ PLACE = re.compile(r"^\S+(都|道|府|県|市|町|村)$")   # 「横浜市」の
 
 def classify(raw, known_keys):
     """大株主の名前を、company / custody / esop / own / person に分ける。"""
-    s = unicodedata.normalize("NFKC", str(raw))
+    s = unicodedata.normalize("NFKC", html.unescape(str(raw)))
+    if CUSTODY.search(CORP.sub("", base(s))):
+        return "custody"
     if OWN.search(s):
         return "own"
     if ESOP.search(s):
@@ -288,13 +297,25 @@ if __name__ == "__main__":
 
     # 3. 東証の銘柄一覧（市場区分と業種）
     jpx = None
-    try:
-        import subprocess, sys
-        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "xlrd"], check=False)
-        x = requests.get("https://www.jpx.co.jp/markets/statistics-equities/misc/tvdivq0000001vg2-att/data_j.xls", timeout=60)
-        jpx = pd.read_excel(io.BytesIO(x.content), dtype=str)
-    except Exception as e:
-        print("東証の銘柄一覧を読めませんでした（市場区分なしで続けます）:", e)
+    import subprocess, sys
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "xlrd"], check=False)
+    raw = None
+    if os.path.exists("data_j.xls"):      # 手で落としたファイルを左のファイル欄に置いた場合
+        raw = open("data_j.xls", "rb").read()
+    else:
+        try:
+            x = requests.get("https://www.jpx.co.jp/markets/statistics-equities/misc/tvdivq0000001vg2-att/data_j.xls", timeout=60,
+                             headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+                                      "Referer": "https://www.jpx.co.jp/markets/statistics-equities/misc/01.html"})
+            raw = x.content
+        except Exception as e:
+            print("東証の銘柄一覧を取れませんでした:", e)
+    if raw and raw[:4] == b"\xd0\xcf\x11\xe0":
+        jpx = pd.read_excel(io.BytesIO(raw), dtype=str, engine="xlrd")
+        print(f"東証の銘柄一覧：{len(jpx)}銘柄")
+    else:
+        print("東証の銘柄一覧を読めませんでした。https://www.jpx.co.jp/markets/statistics-equities/misc/01.html から"
+              "「東証上場銘柄一覧」（data_j.xls）を落とし、Colabの左のファイル欄に入れてから、もう一度▶を押してください。")
 
     out = build(docs, parsed, jpx)
     with open("companies.json", "w", encoding="utf-8") as f:
