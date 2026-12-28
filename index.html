@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-M48Z73PC');</script>
+<!-- End Google Tag Manager -->
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>値動きのつながり</title>
+<meta name="description" content="株価の値動きの相関をネットワークとして描くページ。一緒に動く銘柄のまとまり、市場全体と連動しやすい銘柄、保有銘柄の実質的な分散の度合いを図で確かめられます。">
+<meta property="og:title" content="値動きのつながり"><meta property="og:description" content="株価の相関をネットワークで読み、分散の偏りを見つける。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f7f4,#121518);--panel:light-dark(#ffffff,#1b1f24);--ink:light-dark(#16191d,#e9ebe7);--sub:light-dark(#5b6168,#a1a7ae);--line:light-dark(#d6d9d2,#30353c);--acc:light-dark(#0a7a5a,#5fd3a8);--edge:light-dark(#8f968c,#5d646b);--warn:light-dark(#b3261e,#ff8a80)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "Hiragino Sans","Noto Sans JP","Yu Gothic UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Zen Kaku Gothic New","Hiragino Sans",sans-serif;margin:0;line-height:1.15}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:40px;cursor:pointer}
+button:hover{border-color:var(--acc)}button.main{background:var(--acc);color:light-dark(#fff,#0f1115);border-color:var(--acc);font-weight:700}
+select,textarea{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:40px;font-size:16px}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+[hidden]{display:none!important}
+a{color:inherit;text-decoration:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-M48Z73PC"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+
+<style>
+header{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+header h1{font-size:26px;font-weight:900;margin-right:auto}
+header h1 small{display:block;font-size:13px;font-weight:500;color:var(--sub);margin-top:4px;font-family:inherit}
+.ctl{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.ctl label{font-size:13px;color:var(--sub);display:flex;gap:6px;align-items:center}
+.ctl select{min-height:36px;padding:4px 8px;font-size:14px;min-width:6.5em}
+#status{padding:6px 18px;font-size:13px;color:var(--sub);min-height:30px;border-bottom:1px solid var(--line)}
+#status.err{color:var(--warn)}
+</style>
+<header>
+  <h1>値動きのつながり<small>株価の相関をネットワークで描き、一緒に動く銘柄と分散の偏りを見る</small></h1>
+  <div class="ctl">
+    <button class="main" id="fileBtn" type="button">データを読み込む</button>
+    <input type="file" id="file" accept=".json,.csv,application/json,text/csv" hidden>
+    <label>期間 <select id="period"><option value="3">直近3か月</option><option value="6">6か月</option><option value="12" selected>1年</option><option value="24">2年</option><option value="36">3年</option></select></label>
+    <label>刻み <select id="freq"><option value="w" selected>週ごと</option><option value="d">日ごと</option></select></label>
+    <label>線を引く相関 <input type="range" id="th" min="0.3" max="0.9" step="0.05" value="0.6"><b id="thv">0.60</b></label>
+  </div>
+</header>
+<div id="status">データを読み込んでください。</div>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr) 390px;height:calc(100vh - 185px);min-height:540px}
+#graphWrap{position:relative;overflow:hidden;border-right:1px solid var(--line)}
+#graphWrap.drag{outline:3px dashed var(--acc);outline-offset:-8px}
+#graph{width:100%;height:100%;display:block;touch-action:none}
+#graph .link{stroke:var(--edge);stroke-opacity:.35}
+#graph .link.mst{stroke-opacity:.85}
+#graph .link.hl{stroke:var(--acc);stroke-opacity:1}
+#graph .link.dim{stroke-opacity:.06}
+#graph .node circle{stroke:var(--bg);stroke-width:1.5;cursor:pointer}
+#graph .node.own circle{stroke:var(--ink);stroke-width:3}
+#graph .node.sel circle{stroke:var(--acc);stroke-width:4}
+#graph .node.dim{opacity:.15}#graph .node.dim.key{opacity:.5}
+#graph .node text{fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-linejoin:round;pointer-events:none;display:none;font-weight:400}
+#graph .node.show text,#graph .node:hover text{display:block}
+#graph .node.key text,#graph .node.sel text{font-weight:800}
+#empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--sub);padding:24px}
+#empty h2{font-size:32px;color:var(--ink);margin-bottom:10px}
+#empty ol{display:inline-block;text-align:left;color:var(--ink);padding-left:1.4em;margin:8px auto 14px}
+#empty .btns{justify-content:center}
+#legend{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;align-items:flex-start;pointer-events:none}
+#lgBtn{pointer-events:auto;margin:0 0 8px 10px;min-height:34px;padding:4px 12px;border-radius:999px;font-size:13px;font-weight:700;background:var(--panel);box-shadow:0 2px 8px rgb(0 0 0/.12)}
+#lgBody{pointer-events:auto;order:-1;margin:0 0 8px 10px;width:min(340px,calc(100% - 20px));display:flex;flex-direction:column;gap:10px;padding:0 14px;font-size:12.5px;line-height:1.45;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 20px rgb(0 0 0/.14);overflow-y:auto;max-height:0;opacity:0;transform:translateY(14px);transition:max-height .25s,opacity .2s,transform .25s cubic-bezier(.3,1.5,.6,1),padding .25s}
+#legend.open #lgBody{max-height:min(60vh,460px);opacity:1;transform:none;padding:12px 14px}
+#lgBody .lrow{display:grid;grid-template-columns:40px minmax(0,1fr);gap:10px;align-items:center}
+#lgBody svg{display:block}
+#toArt{position:absolute;right:10px;bottom:10px;max-width:calc(100% - 140px);background:var(--acc);color:light-dark(#fff,#0f1115);border:0;border-radius:999px;font-weight:700;font-size:13px;padding:6px 14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(min-width:901px){#toArt{display:none}}
+aside{overflow:auto;background:var(--panel)}
+@media(max-width:900px){main{grid-template-columns:1fr;height:auto}#graphWrap{height:62vh;border-right:0;border-bottom:1px solid var(--line)}}
+</style>
+<main>
+  <div id="graphWrap">
+    <svg id="graph" aria-label="銘柄の値動きのネットワーク図"></svg>
+    <div id="empty"><div><h2>一緒に動く銘柄を、網で見る</h2>
+      <p style="margin:0">株価の値動きが似ている銘柄どうしを線で結びます。<br>「分散したつもりが、同じかたまりばかり」を見つけるための道具です。</p>
+      <ol><li>Colabで<b>データを作る</b>（stocknet.json）</li><li><b>読み込む</b>（このページにドラッグしてもよい）</li><li>右の<b>「分散チェック」</b>に保有銘柄を入れる</li></ol>
+      <div class="btns" style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center"><button type="button" id="sampleBtn" hidden>見本のデータで試す</button><a class="btnlink" href="https://github.com/tekitodsci/stock-net#readme" target="_blank" rel="noopener">データの作り方</a></div></div></div>
+    <button type="button" id="toArt" hidden></button>
+    <div id="legend" hidden><button type="button" id="lgBtn" aria-expanded="false">図の見方</button><div id="lgBody"></div></div>
+  </div>
+
+<style>
+aside section{padding:16px 18px;border-bottom:1px solid var(--line)}
+#art h2{font-size:22px}#art .code{color:var(--sub);font-size:13px;margin-left:6px;font-weight:500}
+#art .facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;font-size:13px;margin:10px 0}
+#art .facts b{display:block;font-size:18px;font-family:"Zen Kaku Gothic New",sans-serif}
+#art .facts small{display:block;font-size:11.5px;color:var(--sub);line-height:1.3}
+#art .facts .of{font-size:13px;font-weight:500;color:var(--sub);margin-left:2px}
+#art .spark{width:100%;height:60px;display:block}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+a.btnlink{display:inline-flex;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:40px}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;padding:8px 8px 0;border-bottom:1px solid var(--line)}
+.tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:8px 2px;font-size:13.5px;line-height:1.25;font-weight:700;color:var(--sub);word-break:keep-all;overflow-wrap:anywhere}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--acc)}
+#panel{padding:14px 18px}
+#panel p.lead{font-size:13px;color:var(--sub);margin:0 0 10px}
+.rank{list-style:none;margin:0;padding:0}
+.rank li{display:grid;grid-template-columns:1.6em minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line)}
+.rank li .n{color:var(--sub);font-size:12px;text-align:right}
+.bar{height:6px;border-radius:3px;background:var(--acc);margin-top:3px}
+.t{background:none;border:0;padding:0;min-height:0;text-align:left;cursor:pointer;font-weight:700;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.t:hover{text-decoration-color:var(--acc)}
+.t small{font-weight:500;color:var(--sub);margin-left:4px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.grp{padding:8px 0;border-bottom:1px dashed var(--line)}
+.grp h3{font-size:15px;margin-bottom:4px}.grp .mem{font-size:13px;color:var(--sub)}
+.gh[aria-pressed=true]{text-decoration-color:var(--ink);text-decoration-thickness:2px}
+textarea{width:100%;min-height:120px;font-family:ui-monospace,Menlo,monospace;font-size:14px}
+.big{font-size:40px;font-weight:900;font-family:"Zen Kaku Gothic New",sans-serif;line-height:1;color:var(--acc)}
+.res{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:12px 14px;margin:12px 0}
+.res h3{font-size:15px;margin:12px 0 6px}.res h3:first-child{margin-top:0}
+.warn{color:var(--warn);font-size:13px}
+aside .fb{margin:0;padding:12px 18px 18px;font-size:13px}
+footer{padding:8px 18px;border-top:1px solid var(--line);font-size:12px;color:var(--sub)}
+footer a{text-decoration:underline;text-underline-offset:2px}
+</style>
+  <aside>
+    <section id="art"></section>
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div id="panel"></div>
+  </aside>
+</main>
+<footer>過去の値動きの相関を図にしたもので、将来の値動きを示すものでも、特定の銘柄の売買を勧めるものでもありません。投資の判断はご自身で行ってください。データはあなたが読み込んだファイルで、このブラウザの中だけで計算し、外には送りません。
+利用のされ方を知るため、Google アナリティクスを使っています（<a href="https://policies.google.com/technologies/partner-sites?hl=ja" target="_blank" rel="noopener">Googleによるデータの使用について</a>）。<a href="https://github.com/tekitodsci/stock-net" target="_blank" rel="noopener">ソースコードとデータ作成スクリプト</a></footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const S={raw:null,tab:'center',sel:null,focusCom:null,hold:new Map(),keys:[]};
+const COLORS=['#0a7a5a','#d9480f','#1c7ed6','#ae3ec9','#c92a2a','#e67700','#0c8599','#5f3dc4','#a61e4d','#5c940d','#495057'];
+const color=c=>COLORS[Math.min(c,COLORS.length-1)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const track=(event,params={})=>{try{(window.dataLayer=window.dataLayer||[]).push({event,...params})}catch(e){}};
+function status(m,err){$('status').textContent=m;$('status').classList.toggle('err',!!err)}
+
+/* ---------- データの読み込み ---------- */
+function parseCSV(text){
+  const lines=text.trim().split(/\r?\n/).map(l=>l.split(','));const head=lines[0].map(s=>s.trim());
+  const codes=head.slice(1),dates=[],close=codes.map(()=>[]);
+  for(const r of lines.slice(1)){if(!r[0])continue;dates.push(r[0].trim().slice(0,10));codes.forEach((c,i)=>{const v=parseFloat(r[i+1]);close[i].push(isFinite(v)?v:null)})}
+  return{dates,tickers:codes.map(c=>({code:c,name:c,group:''})),close,source:'CSV'};
+}
+function useData(d,label){
+  if(!d||!Array.isArray(d.dates)||!Array.isArray(d.tickers)||!Array.isArray(d.close)||d.tickers.length<3)throw new Error('形式が違います（stocknet.json か、1列目が日付のCSVを読み込んでください）');
+  S.raw=d;S.sel=null;S.focusCom=null;
+  try{localStorage.setItem('sn-data',JSON.stringify(d))}catch(e){}
+  track('load_data',{ticker_count:d.tickers.length});
+  status(`${label}：${d.tickers.length}銘柄、${d.dates[0]}〜${d.dates[d.dates.length-1]}${d.source?`（出典：${d.source}）`:''}`);
+  recompute();
+}
+async function readFile(f){
+  try{const text=await f.text();useData(/\.csv$/i.test(f.name)?parseCSV(text):JSON.parse(text),f.name)}
+  catch(e){status('読み込めませんでした：'+e.message,true)}
+}
+$('fileBtn').onclick=()=>$('file').click();
+$('file').onchange=e=>{const f=e.target.files[0];if(f)readFile(f);e.target.value=''};
+const gw=$('graphWrap');
+gw.addEventListener('dragover',e=>{e.preventDefault();gw.classList.add('drag')});
+gw.addEventListener('dragleave',()=>gw.classList.remove('drag'));
+gw.addEventListener('drop',e=>{e.preventDefault();gw.classList.remove('drag');const f=e.dataTransfer.files[0];if(f)readFile(f)});
+
+/* ---------- 計算 ---------- */
+const weekKey=s=>{const d=new Date(s+'T00:00:00Z'),w=(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCDate()-w);return d.toISOString().slice(0,10)};
+function series(){
+  const d=S.raw,months=+$('period').value,last=new Date(d.dates[d.dates.length-1]+'T00:00:00Z');
+  const from=new Date(last);from.setUTCMonth(from.getUTCMonth()-months);const fromS=from.toISOString().slice(0,10);
+  let idx=d.dates.map((x,i)=>i).filter(i=>d.dates[i]>=fromS);
+  const weekly=$('freq').value==='w';
+  return d.tickers.map((t,k)=>{
+    // 刻みごとの終値（週ごとは、その週の最後の値）
+    const pts=new Map();
+    for(const i of idx){const v=d.close[k][i];if(v==null||!(v>0))continue;pts.set(weekly?weekKey(d.dates[i]):d.dates[i],v)}
+    return pts;
+  });
+}
+function analyze(){
+  const d=S.raw,n=d.tickers.length,pts=series();
+  const keys=[...new Set(pts.flatMap(m=>[...m.keys()]))].sort();
+  // 対数リターン（前の刻みと両方そろっているときだけ）
+  const R=pts.map(m=>{const r=new Map();let prev=null,pk=null;for(const k of keys){const v=m.get(k);if(v!=null){if(prev!=null)r.set(k,Math.log(v/prev));prev=v;pk=k}}return r});
+  const C=Array.from({length:n},()=>new Float64Array(n)),N=Array.from({length:n},()=>new Int32Array(n));
+  for(let a=0;a<n;a++){C[a][a]=1;for(let b=a+1;b<n;b++){
+    let sx=0,sy=0,sxx=0,syy=0,sxy=0,c=0;for(const[k,x]of R[a]){const y=R[b].get(k);if(y==null)continue;sx+=x;sy+=y;sxx+=x*x;syy+=y*y;sxy+=x*y;c++}
+    let r=0;if(c>=8){const cov=sxy-sx*sy/c,va=sxx-sx*sx/c,vb=syy-sy*sy/c;r=va>0&&vb>0?cov/Math.sqrt(va*vb):0}
+    C[a][b]=C[b][a]=r;N[a][b]=N[b][a]=c}}
+  const obs=Math.round(R.reduce((s,r)=>s+r.size,0)/n);
+  // 連動度＝ほかの銘柄との平均相関
+  const avg=d.tickers.map((_,a)=>{let s=0;for(let b=0;b<n;b++)if(b!==a)s+=C[a][b];return s/(n-1)});
+  // 骨格（最小全域木、距離 √(2(1−ρ))）
+  const inT=new Uint8Array(n),best=new Float64Array(n).fill(Infinity),par=new Int32Array(n).fill(-1),mst=[];best[0]=0;
+  for(let it=0;it<n;it++){let u=-1;for(let v=0;v<n;v++)if(!inT[v]&&(u<0||best[v]<best[u]))u=v;inT[u]=1;if(par[u]>=0)mst.push([par[u],u]);
+    for(let v=0;v<n;v++)if(!inT[v]){const dist=Math.sqrt(Math.max(0,2*(1-C[u][v])));if(dist<best[v]){best[v]=dist;par[v]=u}}}
+  const th=+$('th').value,E=new Map(),ek=(a,b)=>a<b?a+'_'+b:b+'_'+a;
+  for(const[a,b]of mst)E.set(ek(a,b),{a,b,r:C[a][b],mst:true});
+  for(let a=0;a<n;a++)for(let b=a+1;b<n;b++)if(C[a][b]>=th&&!E.has(ek(a,b)))E.set(ek(a,b),{a,b,r:C[a][b],mst:false});
+  // まとまり（線の重み＝相関、Louvain法の局所移動）
+  const adj=d.tickers.map(()=>new Map());for(const e of E.values()){const w=Math.max(.05,e.r);adj[e.a].set(e.b,w);adj[e.b].set(e.a,w)}
+  const kd=adj.map(m=>[...m.values()].reduce((x,y)=>x+y,0)),m2=kd.reduce((x,y)=>x+y,0)||1,com=d.tickers.map((_,i)=>i),tot=kd.slice();
+  let moved=true,g=0;while(moved&&g++<40){moved=false;for(const i of d3.shuffle(d.tickers.map((_,i)=>i))){const ci=com[i];tot[ci]-=kd[i];const wc=new Map();for(const[j,w]of adj[i])wc.set(com[j],(wc.get(com[j])||0)+w);
+    let bc=ci,bg=(wc.get(ci)||0)-tot[ci]*kd[i]/m2;for(const[c,w]of wc){const gg=w-tot[c]*kd[i]/m2;if(gg>bg+1e-12){bg=gg;bc=c}}com[i]=bc;tot[bc]+=kd[i];if(bc!==ci)moved=true}}
+  const sz=new Map();com.forEach(c=>sz.set(c,(sz.get(c)||0)+1));const order=[...sz.entries()].sort((a,b)=>b[1]-a[1]).map(x=>x[0]),cid=new Map(order.map((c,i)=>[c,i]));
+  const avR=[...avg.keys()].sort((a,b)=>avg[b]-avg[a]),rank=new Int32Array(n);avR.forEach((i,p)=>rank[i]=p+1);
+  S.C=C;S.N=N;S.obs=obs;S.edges=[...E.values()];S.ncom=order.length;
+  S.nodes=d.tickers.map((t,i)=>{const old=S.nodes?.find(o=>o.code===t.code);return{i,code:t.code,name:t.name||t.code,group:t.group||'',avg:avg[i],rank:rank[i],com:cid.get(com[i]),x:old?.x,y:old?.y}});
+  S.byCode=new Map(S.nodes.map(x=>[x.code,x]));
+}
+function similar(i,k=6){const C=S.C,o=S.nodes.filter(x=>x.i!==i).map(x=>[x,C[i][x.i]]).sort((a,b)=>b[1]-a[1]);return{top:o.slice(0,k),bottom:o.slice(-k).reverse()}}
+const label=x=>x.name&&x.name!==x.code?x.name:x.code;
+
+/* ---------- 図 ---------- */
+const svg=d3.select('#graph'),root=svg.append('g'),gL=root.append('g'),gN=root.append('g');
+const zoom=d3.zoom().scaleExtent([.2,5]).on('zoom',e=>{root.attr('transform',e.transform);queueLabels()});svg.call(zoom).on('dblclick.zoom',null);
+const sim=d3.forceSimulation().alphaDecay(.035)
+  .force('link',d3.forceLink().distance(l=>30+170*(1-Math.max(0,l.r))).strength(l=>l.mst?.7:.15))
+  .force('charge',d3.forceManyBody().strength(-160)).force('collide',d3.forceCollide(d=>rad(d)+3)).force('x',d3.forceX().strength(.05)).force('y',d3.forceY().strength(.05));
+const rad=d=>5+Math.max(0,d.avg)*22;
+let linkSel=gL.selectAll('line'),nodeSel=gN.selectAll('g'),needFit=true;
+function recompute(){
+  if(!S.raw)return;analyze();
+  $('empty').hidden=true;$('legend').hidden=false;
+  const links=S.edges.map(e=>({source:e.a,target:e.b,r:e.r,mst:e.mst,key:e.a+'_'+e.b}));
+  linkSel=gL.selectAll('line').data(links,d=>d.key).join('line').attr('class',d=>'link'+(d.mst?' mst':'')).attr('stroke-width',d=>d.mst?1.2+Math.max(0,d.r)*3:.6+Math.max(0,d.r)*1.6);
+  nodeSel=gN.selectAll('g.node').data(S.nodes,d=>d.code).join(en=>{const g=en.append('g').attr('class','node');g.append('circle');g.append('title');g.append('text');
+    g.on('click',(e,d)=>{e.stopPropagation();select(d.code)})
+     .call(d3.drag().on('start',(e,d)=>{if(!e.active)sim.alphaTarget(.2).restart();d.fx=d.x;d.fy=d.y}).on('drag',(e,d)=>{d.fx=e.x;d.fy=e.y}).on('end',(e,d)=>{if(!e.active)sim.alphaTarget(0);d.fx=null;d.fy=null}));return g});
+  nodeSel.select('circle').attr('r',rad).attr('fill',d=>color(d.com));
+  nodeSel.select('title').text(d=>`${label(d)}（${d.code}）`);
+  sim.nodes(S.nodes).on('tick',()=>{linkSel.attr('x1',d=>d.source.x).attr('y1',d=>d.source.y).attr('x2',d=>d.target.x).attr('y2',d=>d.target.y);nodeSel.attr('transform',d=>`translate(${d.x},${d.y})`);if(++tickN%6===0)queueLabels()})
+    .on('end',()=>{queueLabels();if(needFit){needFit=false;fit()}});
+  sim.force('link').links(links);sim.alpha(.7).restart();needFit=true;
+  if(S.sel&&!S.byCode.has(S.sel))S.sel=null;
+  if(S.focusCom!=null&&S.focusCom>=S.ncom)S.focusCom=null;
+  renderLegend();applyView();renderTabs();renderPanel();renderArt();
+}
+function keyList(){
+  const N=[...S.nodes];
+  if(S.tab==='groups'){const b=new Map();for(const d of N){const x=b.get(d.com);if(!x||d.avg>x.avg)b.set(d.com,d)}return[...b.values()].map(d=>d.code)}
+  if(S.tab==='similar'&&S.sel){const s=S.byCode.get(S.sel),sm=similar(s.i,5);return[S.sel,...sm.top.map(x=>x[0].code)]}
+  if(S.tab==='check'&&S.hold.size)return[...S.hold.keys()].filter(c=>S.byCode.has(c));
+  return N.sort((a,b)=>b.avg-a.avg).slice(0,Math.max(3,Math.min(10,Math.round(N.length*.15)))).map(d=>d.code);
+}
+function applyView(){S.keys=keyList();const ks=new Set(S.keys);nodeSel.classed('key',d=>ks.has(d.code)).classed('own',d=>S.hold.has(d.code));highlight()}
+function highlight(){
+  const sel=S.sel?S.byCode.get(S.sel):null,fc=sel?null:S.focusCom;
+  const nb=sel?new Set([sel.i,...S.edges.filter(e=>e.a===sel.i||e.b===sel.i).map(e=>e.a===sel.i?e.b:e.a)]):null;
+  const own=S.tab==='check'&&S.hold.size&&!sel&&fc==null?new Set([...S.hold.keys()]):null;
+  nodeSel.classed('sel',d=>d.code===S.sel).classed('dim',d=>nb?!nb.has(d.i):fc!=null?d.com!==fc:own?!own.has(d.code):false);
+  linkSel.classed('hl',d=>sel?(d.source.i===sel.i||d.target.i===sel.i):false)
+    .classed('dim',d=>sel?!(d.source.i===sel.i||d.target.i===sel.i):fc!=null?!(d.source.com===fc&&d.target.com===fc):own?!(own.has(d.source.code)&&own.has(d.target.code)):false);
+  queueLabels();
+}
+svg.on('click',()=>{$('toArt').hidden=true;const had=S.focusCom!=null;S.sel=null;S.focusCom=null;applyView();renderArt();renderPanel()});
+function fit(){
+  const N=S.nodes.filter(d=>d.x!=null);if(!N.length)return;
+  const r0=svg.node().getBoundingClientRect(),W=r0.width,H=r0.height-50,pad=50,xs=N.map(d=>d.x),ys=N.map(d=>d.y);
+  const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+  const k=Math.max(.2,Math.min(1.8,(W-pad*2)/Math.max(1,x1-x0),(H-pad*2)/Math.max(1,y1-y0)));
+  svg.transition().duration(600).call(zoom.transform,d3.zoomIdentity.translate(W/2-k*(x0+x1)/2,H/2-k*(y0+y1)/2).scale(k));
+}
+/* 名前の置き場所（重なりを避ける） */
+let tickN=0,lq=false;
+function queueLabels(){if(lq)return;lq=true;requestAnimationFrame(()=>{lq=false;placeLabels()})}
+const textW=(t,fs)=>{let w=0;for(const ch of t)w+=ch.charCodeAt(0)<256?.6:1;return Math.min(w,14)*fs};
+const short=t=>{let w=0,o='';for(const ch of t){w+=ch.charCodeAt(0)<256?.6:1;if(w>13)return o+'…';o+=ch}return o};
+function placeLabels(){
+  if(!nodeSel.size())return;const k=d3.zoomTransform(svg.node()).k,ko=new Map(S.keys.map((c,i)=>[c,i]));
+  const dimmed=new Set();nodeSel.each(function(d){if(this.classList.contains('dim'))dimmed.add(d.code)});
+  const pri=d=>d.code===S.sel?0:ko.has(d.code)?1+ko.get(d.code)/100:dimmed.has(d.code)?9:2+d.rank/1e3;
+  const ns=S.nodes.filter(d=>d.x!=null&&(!dimmed.has(d.code)||ko.has(d.code))).sort((a,b)=>pri(a)-pri(b));
+  const boxes=S.nodes.filter(d=>d.x!=null).map(d=>{const r=rad(d)*k;return[d.x*k-r,d.y*k-r,d.x*k+r,d.y*k+r]}),show=new Map();
+  const hit=b=>boxes.some(o=>b[0]<o[2]&&b[2]>o[0]&&b[1]<o[3]&&b[3]>o[1]);
+  for(const d of ns){
+    const isKey=ko.has(d.code)||d.code===S.sel,fs=isKey?14:12,t=d.code===S.sel?label(d):short(label(d)),w=textW(t,fs),h=fs*1.15,cx=d.x*k,cy=d.y*k,r=rad(d)*k+2;
+    const tries=[[cx-w/2,cy-r-h,'up'],[cx-w/2,cy+r,'down'],[cx+r,cy-h/2,'right'],[cx-r-w,cy-h/2,'left'],[cx+r*.7,cy-r*.7-h,'ur'],[cx-r*.7-w,cy-r*.7-h,'ul'],[cx+r*.7,cy+r*.7,'dr'],[cx-r*.7-w,cy+r*.7,'dl']];
+    let ok=false;for(const[x,y,wh]of tries){const b=[x,y,x+w,y+h];if(!hit(b)){boxes.push(b);show.set(d.code,[wh,fs,t]);ok=true;break}}
+    if(!ok&&isKey)show.set(d.code,['up',fs,t]);
+  }
+  nodeSel.classed('show',d=>show.has(d.code)).each(function(d){
+    const tx=this.lastChild,[wh,fs,t]=show.get(d.code)||['up',12,short(label(d))],r=rad(d)+2/k,q=r*.7;
+    tx.textContent=t;tx.style.fontSize=(fs/k)+'px';tx.style.strokeWidth=(3.5/k)+'px';
+    const a={up:['middle',0,-r-fs*.3/k],down:['middle',0,r+fs*.95/k],right:['start',r,fs*.35/k],left:['end',-r,fs*.35/k],ur:['start',q,-q-fs*.3/k],ul:['end',-q,-q-fs*.3/k],dr:['start',q,q+fs*.95/k],dl:['end',-q,q+fs*.95/k]}[wh];
+    tx.setAttribute('text-anchor',a[0]);tx.setAttribute('x',a[1]);tx.setAttribute('y',a[2]);
+  });
+}
+function centerOn(c){const d=S.byCode.get(c);if(!d||d.x==null)return;const r=svg.node().getBoundingClientRect();svg.transition().duration(500).call(zoom.translateTo,d.x,d.y,[r.width/2,(r.height-50)/2])}
+
+/* ---------- 図の見方（変わらない内容） ---------- */
+function renderLegend(){
+  const B=$('lgBody');if(B.dataset.done)return;B.dataset.done=1;
+  const dots='<svg width="40" height="14">'+[0,1,2,3].map(i=>`<circle cx="${6+i*10}" cy="7" r="4.5" fill="${color(i)}"/>`).join('')+'</svg>';
+  const rows=[
+    ['<svg width="40" height="24"><circle cx="8" cy="14" r="4" fill="var(--sub)"/><circle cx="28" cy="12" r="10" fill="var(--sub)"/></svg>','<b>丸の大きさ</b>＝連動度。ほかの銘柄と平均してどれだけ一緒に動くか'],
+    [dots,'<b>色</b>＝値動きのまとまり（業種ではなく、実際の動きで分けたもの）'],
+    ['<svg width="40" height="14"><line x1="1" y1="7" x2="39" y2="7" stroke="var(--edge)" stroke-width="3.5"/></svg>','<b>濃い線</b>＝骨格。各銘柄を、いちばん似た相手とつなぐ最小限の線'],
+    ['<svg width="40" height="14"><line x1="1" y1="7" x2="39" y2="7" stroke="var(--edge)" stroke-width="1.4" stroke-opacity=".5"/></svg>','<b>薄い線</b>＝相関が設定値（上の「線を引く相関」）以上の組み合わせ。太いほど強い'],
+    ['<svg width="40" height="12"><line x1="1" y1="6" x2="12" y2="6" stroke="var(--edge)" stroke-width="2"/><line x1="16" y1="6" x2="39" y2="6" stroke="var(--edge)" stroke-width="2"/></svg>','<b>近さ</b>＝似た値動きほど近くに集まる'],
+    ['<b style="font-size:14px">太字</b>','いま開いているタブで要になる銘柄。名前をいつも表示'],
+    ['<svg width="40" height="22"><circle cx="20" cy="11" r="8" fill="var(--sub)" stroke="var(--ink)" stroke-width="3"/></svg>','<b>濃い縁</b>＝「分散チェック」に入れた保有銘柄']];
+  B.innerHTML='<b style="font-size:14px">図の見方</b>'+rows.map(([a,b])=>`<div class="lrow">${a}<span>${b}</span></div>`).join('');
+}
+
+/* ---------- 銘柄の欄 ---------- */
+function select(c){const d=S.byCode.get(c);if(!d)return;S.sel=c;S.focusCom=null;const ta=$('toArt');ta.textContent=`「${short(label(d))}」の説明を見る ↓`;ta.hidden=false;
+  track('select_stock',{ticker:c});if(S.tab!=='similar'&&S.tab!=='check'){}applyView();renderArt();if(S.tab==='similar')renderPanel();centerOn(c)}
+function grpName(c){let b=null;for(const d of S.nodes)if(d.com===c&&(!b||d.avg>b.avg))b=d;return b?label(b)+'のまわり':''}
+function spark(i){
+  const p=series()[i],v=[...p.values()];if(v.length<2)return'';
+  const W=340,H=60,mn=Math.min(...v),mx=Math.max(...v),pts=v.map((y,j)=>`${(j/(v.length-1)*W).toFixed(1)},${(H-4-(y-mn)/(mx-mn||1)*(H-8)).toFixed(1)}`).join(' ');
+  const ch=(v[v.length-1]/v[0]-1)*100;
+  return`<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="var(--acc)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><div style="font-size:12px;color:var(--sub)">期間中の値動き：<b style="color:var(--ink)">${ch>=0?'+':''}${ch.toFixed(1)}%</b></div>`;
+}
+function renderArt(){
+  const box=$('art'),d=S.sel&&S.byCode.get(S.sel);
+  if(!d){box.innerHTML=`<p style="color:var(--sub);margin:0">${S.raw?'丸を押すと、その銘柄と値動きが似ている銘柄・似ていない銘柄がここに出ます。':'データを読み込むと、ここに銘柄の情報が出ます。'}</p>`;return}
+  const sm=similar(d.i,3),n=S.nodes.length;
+  box.innerHTML=`<h2>${esc(label(d))}<span class="code">${esc(d.code)}${d.group?'・'+esc(d.group):''}</span></h2>${spark(d.i)}
+   <div class="facts"><div>連動度<small>ほかの銘柄との平均相関</small><b>${d.avg.toFixed(2)}<span class="of">（${d.rank}位／${n}件中）</span></b></div><div>まとまり<small>実際の値動きで分けた群</small><b><span class="dot" style="background:${color(d.com)}"></span>${esc(short(grpName(d.com)))}</b></div></div>
+   <div style="font-size:13px"><b>よく似た動き</b>：${sm.top.map(([x,r])=>`<button class="t" data-sel="${esc(x.code)}">${esc(label(x))}</button><small>${r.toFixed(2)}</small>`).join('、')}<br><b>似ていない動き</b>：${sm.bottom.map(([x,r])=>`<button class="t" data-sel="${esc(x.code)}">${esc(label(x))}</button><small>${r.toFixed(2)}</small>`).join('、')}</div>
+   <div class="btns" style="margin-top:10px"><button data-act="own">${S.hold.has(d.code)?'保有から外す':'保有に入れる（分散チェック）'}</button></div>`;
+  bindT(box);
+  box.querySelector('[data-act=own]').onclick=()=>{if(S.hold.has(d.code))S.hold.delete(d.code);else S.hold.set(d.code,1);saveHold();applyView();renderArt();if(S.tab==='check')renderPanel()};
+}
+
+/* ---------- タブ ---------- */
+const TABS=[['center','連動の中心'],['groups','まとまり'],['similar','似た銘柄'],['check','分散チェック']];
+function renderTabs(){$('tabs').innerHTML=TABS.map(([k,l])=>`<button role="tab" aria-selected="${S.tab===k}" data-tab="${k}">${l}</button>`).join('');
+  $('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.tab=b.dataset.tab;track('change_view',{view:S.tab});renderTabs();applyView();renderPanel()})}
+const tb=x=>`<button class="t" data-sel="${esc(x.code)}">${esc(label(x))}</button>`;
+function bindT(el){el.querySelectorAll('[data-sel]').forEach(b=>b.onclick=()=>select(b.dataset.sel))}
+function renderPanel(){
+  const p=$('panel');if(!S.raw){p.innerHTML='<p class="lead">データを読み込むと、ここに読み解きが出ます。</p>';return}
+  const N=[...S.nodes],per=`${$('period').selectedOptions[0].text}・${$('freq').selectedOptions[0].text}（約${S.obs}点）`;
+  if(S.tab==='center'){const top=N.sort((a,b)=>b.avg-a.avg).slice(0,15),mx=Math.max(.01,top[0].avg);
+    p.innerHTML=`<p class="lead">ほかの銘柄と平均して一緒に動く度合い（${per}）。上位ほど、市場全体の動きに引っぱられやすい銘柄です。下位は、独自の動きをしやすい銘柄です。</p><ol class="rank">${top.map((d,i)=>`<li><span class="n">${i+1}</span><div>${tb(d)}<div class="bar" style="width:${Math.max(2,d.avg/mx*100).toFixed(0)}%;background:${color(d.com)}"></div></div><span class="n">${d.avg.toFixed(2)}</span></li>`).join('')}</ol>`}
+  if(S.tab==='groups'){const g=new Map();for(const d of N){if(!g.has(d.com))g.set(d.com,[]);g.get(d.com).push(d)}
+    p.innerHTML=`<p class="lead">内側で強く相関し合う銘柄の群（${per}）。業種の分類ではなく、実際の値動きで分けています。見出しを押すと、図でその群だけが浮かび上がります。</p>${[...g.entries()].sort((a,b)=>a[0]-b[0]).map(([c,ms])=>{ms.sort((a,b)=>b.avg-a.avg);
+      let s=0,k=0;for(let a=0;a<ms.length;a++)for(let b=a+1;b<ms.length;b++){s+=S.C[ms[a].i][ms[b].i];k++}
+      return`<div class="grp"><h3><button type="button" class="t gh" data-com="${c}" aria-pressed="${S.focusCom===c}"><span class="dot" style="background:${color(c)}"></span>${esc(grpName(c))}</button> <small style="color:var(--sub);font-weight:500">${ms.length}銘柄${k?`・群の中の平均相関 ${(s/k).toFixed(2)}`:''}</small></h3><div class="mem">${ms.map(tb).join('、')}</div></div>`}).join('')}`;
+    p.querySelectorAll('[data-com]').forEach(b=>b.onclick=()=>{const c=+b.dataset.com;S.focusCom=S.focusCom===c?null:c;S.sel=null;applyView();renderArt();renderPanel()})}
+  if(S.tab==='similar'){const d=S.sel&&S.byCode.get(S.sel);
+    if(!d)p.innerHTML='<p class="lead">図の丸か下の一覧から銘柄を選ぶと、値動きがよく似た銘柄と、似ていない（分散の相手になりやすい）銘柄を並べます。</p><div class="mem" style="font-size:13px">'+N.sort((a,b)=>a.com-b.com||b.avg-a.avg).map(tb).join('、')+'</div>';
+    else{const sm=similar(d.i,8),row=([x,r])=>`<li><span class="n"><span class="dot" style="background:${color(x.com)}"></span></span><div>${tb(x)}<div class="bar" style="width:${Math.abs(r)*100}%;background:${r<0?'var(--warn)':'var(--acc)'}"></div></div><span class="n">${r.toFixed(2)}</span></li>`;
+      p.innerHTML=`<p class="lead">「${esc(label(d))}」との相関（${per}）。1に近いほど同じように動き、0に近いほど関係が薄く、マイナスは逆に動きやすい組み合わせです。</p><h3 style="font-size:15px;margin:6px 0">よく似た動き</h3><ul class="rank">${sm.top.map(row).join('')}</ul><h3 style="font-size:15px;margin:14px 0 6px">似ていない動き</h3><ul class="rank">${sm.bottom.map(row).join('')}</ul>`}}
+  if(S.tab==='check')renderCheck(p,per);
+  bindT(p);
+}
+/* ---------- 分散チェック ---------- */
+function saveHold(){try{localStorage.setItem('sn-hold',JSON.stringify([...S.hold]))}catch(e){}}
+function holdText(){return[...S.hold].map(([c,w])=>`${c} ${w}`).join('\n')}
+function renderCheck(p,per){
+  p.innerHTML=`<p class="lead">保有している銘柄と比率を入れると、値動きの重なりを考えた「実質的な分散の度合い」を出します（${per}）。入れた内容はこのブラウザの中だけに保存され、外には送りません。</p>
+   <label for="holdTa" style="font-size:13px;font-weight:700">保有銘柄（1行に「コード 比率」。比率は金額でも%でも可）</label>
+   <textarea id="holdTa" placeholder="例&#10;SPY 50&#10;QQQM 30&#10;7203.T 20">${esc(holdText())}</textarea>
+   <div class="btns" style="margin-top:8px"><button class="main" id="holdGo">調べる</button><button id="holdClr">消す</button></div><div id="holdRes"></div>`;
+  $('holdGo').onclick=()=>{const m=new Map(),bad=[];for(const line of $('holdTa').value.split(/\n/)){const[c,w]=line.trim().split(/[\s,，、]+/);if(!c)continue;const code=S.byCode.has(c)?c:S.byCode.has(c.toUpperCase())?c.toUpperCase():null;const v=parseFloat(w);if(!code){bad.push(c);continue}m.set(code,(m.get(code)||0)+(isFinite(v)&&v>0?v:1))}
+    S.hold=m;saveHold();applyView();showCheck(bad);track('check_portfolio',{holding_count:m.size})};
+  $('holdClr').onclick=()=>{S.hold=new Map();saveHold();applyView();renderPanel()};
+  if(S.hold.size)showCheck([]);
+}
+function showCheck(bad){
+  const box=$('holdRes'),H=[...S.hold].filter(([c])=>S.byCode.has(c));
+  if(H.length<2){box.innerHTML=`<p class="warn">${bad.length?`データにない銘柄：${bad.map(esc).join('、')}。`:''}2銘柄以上入れてください。</p>`;return}
+  const tot=H.reduce((s,[,w])=>s+w,0),w=H.map(([c,v])=>[S.byCode.get(c),v/tot]);
+  let q=0,pw=0,ps=0;for(const[a,wa]of w)for(const[b,wb]of w){q+=wa*wb*S.C[a.i][b.i];if(a.i<b.i){ps+=wa*wb*S.C[a.i][b.i];pw+=wa*wb}}
+  const eff=1/q,hhi=1/w.reduce((s,[,x])=>s+x*x,0),avgC=pw?ps/pw:0;
+  const byCom=new Map();for(const[x,v]of w)byCom.set(x.com,(byCom.get(x.com)||0)+v);
+  const coms=[...byCom].sort((a,b)=>b[1]-a[1]),top=coms[0];
+  const pairs=[];for(let a=0;a<w.length;a++)for(let b=a+1;b<w.length;b++)pairs.push([w[a][0],w[b][0],S.C[w[a][0].i][w[b][0].i]]);pairs.sort((x,y)=>y[2]-x[2]);
+  const msg=top[1]>=.6?`保有の<b>${Math.round(top[1]*100)}%</b>が「${esc(grpName(top[0]))}」の1つの群に集まっています。`:`保有は${coms.length}つの群に分かれています。`;
+  box.innerHTML=`<div class="res"><h3>実質的な分散の数</h3><div><span class="big">${eff.toFixed(1)}</span> 銘柄分 <span style="color:var(--sub);font-size:13px">（比率だけで見ると ${hhi.toFixed(1)} 銘柄分）</span></div>
+    <p style="font-size:13px;margin:6px 0 0">値動きの重なりを考えると、${H.length}銘柄を持っていても、互いに独立な銘柄をおよそ<b>${eff.toFixed(1)}</b>銘柄持っているのと同じくらいの分散です。保有どうしの平均相関は <b>${avgC.toFixed(2)}</b>。${msg}</p>
+    <h3>群ごとの比率</h3>${coms.map(([c,v])=>`<div style="font-size:13px;display:grid;grid-template-columns:minmax(0,1fr) 3.5em;gap:8px;align-items:center;margin:4px 0"><div><span class="dot" style="background:${color(c)}"></span>${esc(short(grpName(c)))}<div class="bar" style="width:${v*100}%;background:${color(c)}"></div></div><b style="text-align:right">${Math.round(v*100)}%</b></div>`).join('')}
+    <h3>いちばん重なっている組み合わせ</h3><ul class="rank">${pairs.slice(0,3).map(([a,b,r])=>`<li><span class="n"></span><div>${tb(a)} と ${tb(b)}</div><span class="n">${r.toFixed(2)}</span></li>`).join('')}</ul>
+    ${bad.length?`<p class="warn">データにない銘柄は計算から外しました：${bad.map(esc).join('、')}</p>`:''}
+    <p style="font-size:12px;color:var(--sub);margin:8px 0 0">各銘柄の値動きの大きさが同じと仮定した、相関だけによる目安です。相関は時期によって変わり、急落の局面ではふだん関係の薄い銘柄もそろって下がりやすくなります。</p></div>`;
+  bindT(box);
+}
+
+/* ---------- 起動 ---------- */
+$('th').oninput=()=>{$('thv').textContent=(+$('th').value).toFixed(2)};
+$('th').onchange=()=>{track('change_setting',{setting:'threshold'});recompute()};
+$('period').onchange=()=>{track('change_setting',{setting:'period'});recompute()};
+$('freq').onchange=()=>{track('change_setting',{setting:'freq'});recompute()};
+$('toArt').onclick=()=>$('art').scrollIntoView({behavior:'smooth',block:'start'});
+{const L=$('legend'),btn=$('lgBtn');let open=false;try{open=localStorage.getItem('sn-legend')==='1'}catch(e){}
+ const set=o=>{L.classList.toggle('open',o);btn.setAttribute('aria-expanded',o);btn.textContent=o?'図の見方をしまう':'図の見方';try{localStorage.setItem('sn-legend',o?'1':'0')}catch(e){}};
+ set(open);btn.onclick=e=>{e.stopPropagation();set(!L.classList.contains('open'))};$('lgBody').addEventListener('click',e=>e.stopPropagation())}
+{const r=svg.node().getBoundingClientRect();svg.call(zoom.transform,d3.zoomIdentity.translate(r.width/2,(r.height-50)/2))}
+try{S.hold=new Map(JSON.parse(localStorage.getItem('sn-hold')||'[]'))}catch(e){}
+renderTabs();renderPanel();renderArt();
+// 見本のデータ（同じ場所に sample.json があれば使える）
+fetch('sample.json',{method:'HEAD'}).then(r=>{if(r.ok){$('sampleBtn').hidden=false;$('sampleBtn').onclick=async()=>{try{useData(await (await fetch('sample.json')).json(),'見本のデータ')}catch(e){status('見本のデータを読み込めませんでした',true)}}}}).catch(()=>{});
+// 前回のデータ
+try{const d=JSON.parse(localStorage.getItem('sn-data')||'null');if(d)useData(d,'前回のデータ')}catch(e){}
+}
+</script>
+</body>
+</html>
