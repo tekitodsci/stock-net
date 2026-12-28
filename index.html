@@ -51,6 +51,7 @@ header h1 small{display:block;font-size:13px;font-weight:500;color:var(--sub);ma
   <div class="ctl">
     <button class="main" id="fileBtn" type="button">データを読み込む</button>
     <input type="file" id="file" accept=".json,.csv,application/json,text/csv" hidden>
+    <a class="btnlink" href="opposites.html" style="font-size:14px">逆の動きさがし（S&amp;P500）</a>
     <label>期間 <select id="period"><option value="3">直近3か月</option><option value="6">6か月</option><option value="12" selected>1年</option><option value="24">2年</option><option value="36">3年</option></select></label>
     <label>刻み <select id="freq"><option value="w" selected>週ごと</option><option value="d">日ごと</option></select></label>
     <label>線を引く相関 <input type="range" id="th" min="0.3" max="0.9" step="0.05" value="0.6"><b id="thv">0.60</b></label>

@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-M48Z73PC');</script>
+<!-- End Google Tag Manager -->
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>逆の動きさがし</title>
+<meta name="description" content="S&P500の約500銘柄から、値動きが逆になりやすい組み合わせを探すページ。市場全体の動きを含めた相関と、市場の動きを除いた相関の両方で、期間の前半・後半どちらでも逆だった組み合わせだけを示します。">
+<meta property="og:title" content="逆の動きさがし"><meta property="og:description" content="S&P500から、値動きが逆になりやすい組み合わせを探す。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f7f5f3,#141214);--panel:light-dark(#ffffff,#1e1b1e);--ink:light-dark(#1a1719,#ece8ea);--sub:light-dark(#62595e,#a9a0a5);--line:light-dark(#ddd5d8,#352f33);--acc:light-dark(#b3261e,#ff8a80);--neg:light-dark(#c62828,#ff7b72);--edge:light-dark(#9a9095,#5f575b)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "Hiragino Sans","Noto Sans JP","Yu Gothic UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Zen Kaku Gothic New","Hiragino Sans",sans-serif;margin:0;line-height:1.15}
+button,input,select{font:inherit;color:inherit}
+button{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:40px;cursor:pointer}
+button:hover{border-color:var(--acc)}button.main{background:var(--acc);color:light-dark(#fff,#140f10);border-color:var(--acc);font-weight:700}
+input[type=text]{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:40px;font-size:16px}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+[hidden]{display:none!important}
+a{color:inherit;text-decoration:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-M48Z73PC"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+
+<style>
+header{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+header h1{font-size:26px;font-weight:900;margin-right:auto}
+header h1 small{display:block;font-size:13px;font-weight:500;color:var(--sub);margin-top:4px;font-family:inherit}
+.ctl{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-height:36px;padding:4px 12px;font-size:13px;background:var(--panel)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:700}
+#q{width:15em}
+#status{padding:6px 18px;font-size:13px;color:var(--sub);min-height:30px;border-bottom:1px solid var(--line)}
+#status.err{color:var(--neg)}
+</style>
+<header>
+  <h1>逆の動きさがし<small>S&amp;P500の約500銘柄から、値動きが逆になりやすい組み合わせを探す</small></h1>
+  <div class="ctl">
+    <input type="text" id="q" list="codes" placeholder="銘柄を探す（例：DAL、Exxon）" autocomplete="off" aria-label="銘柄を探す">
+    <datalist id="codes"></datalist>
+    <span class="seg" role="group" aria-label="相関の見方"><button type="button" data-mode="raw" aria-pressed="true">そのままの相関</button><button type="button" data-mode="res" aria-pressed="false">市場の動きを除く</button></span>
+    <button id="fileBtn" type="button">データを読み込む</button>
+    <input type="file" id="file" accept=".json,application/json" hidden>
+    <a class="btnlink" href="./">値動きのつながりへ</a>
+  </div>
+</header>
+<div id="status">データを読み込んでいます…</div>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr) 400px;height:calc(100vh - 185px);min-height:540px}
+#graphWrap{position:relative;overflow:hidden;border-right:1px solid var(--line)}
+#graphWrap.drag{outline:3px dashed var(--acc);outline-offset:-8px}
+#graph{width:100%;height:100%;display:block;touch-action:none}
+#graph .link{stroke:var(--neg);stroke-opacity:.55}
+#graph .link.dim{stroke-opacity:.07}
+#graph .link.hl{stroke-opacity:1}
+#graph .node circle{stroke:var(--bg);stroke-width:1.5;cursor:pointer}
+#graph .node.sel circle{stroke:var(--ink);stroke-width:4}
+#graph .node.dim{opacity:.15}
+#graph .node text{fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-linejoin:round;pointer-events:none;display:none}
+#graph .node.show text,#graph .node:hover text{display:block}
+#graph .node.sel text{font-weight:800}
+#empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--sub);padding:24px}
+#empty h2{font-size:30px;color:var(--ink);margin-bottom:10px}
+#legend{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;align-items:flex-start;pointer-events:none}
+#lgBtn{pointer-events:auto;margin:0 0 8px 10px;min-height:34px;padding:4px 12px;border-radius:999px;font-size:13px;font-weight:700;background:var(--panel);box-shadow:0 2px 8px rgb(0 0 0/.12)}
+#lgBody{pointer-events:auto;order:-1;margin:0 0 8px 10px;width:min(360px,calc(100% - 20px));display:flex;flex-direction:column;gap:9px;padding:0 14px;font-size:12.5px;line-height:1.45;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 20px rgb(0 0 0/.14);overflow-y:auto;max-height:0;opacity:0;transform:translateY(14px);transition:max-height .25s,opacity .2s,transform .25s cubic-bezier(.3,1.5,.6,1),padding .25s}
+#legend.open #lgBody{max-height:min(64vh,520px);opacity:1;transform:none;padding:12px 14px}
+#lgBody .lrow{display:grid;grid-template-columns:40px minmax(0,1fr);gap:10px;align-items:center}
+#lgBody .secs{display:flex;flex-wrap:wrap;gap:4px 10px}
+#toArt{position:absolute;right:10px;bottom:10px;max-width:calc(100% - 140px);background:var(--acc);color:light-dark(#fff,#140f10);border:0;border-radius:999px;font-weight:700;font-size:13px;padding:6px 14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(min-width:901px){#toArt{display:none}}
+aside{overflow:auto;background:var(--panel)}
+@media(max-width:900px){main{grid-template-columns:1fr;height:auto}#graphWrap{height:60vh;border-right:0;border-bottom:1px solid var(--line)}}
+</style>
+<main>
+  <div id="graphWrap">
+    <svg id="graph" aria-label="逆に動く組み合わせの図"></svg>
+    <div id="empty"><div><h2>逆に動く組み合わせを、網で見る</h2>
+      <p style="margin:0">赤い線で結ばれた銘柄どうしは、過去3年の週ごとの値動きが逆になりやすい組み合わせです。<br>期間の前半と後半のどちらでも逆だったものだけを残しています。</p></div></div>
+    <button type="button" id="toArt" hidden></button>
+    <div id="legend" hidden><button type="button" id="lgBtn" aria-expanded="false">図の見方</button><div id="lgBody"></div></div>
+  </div>
+
+<style>
+aside section{padding:16px 18px;border-bottom:1px solid var(--line)}
+#art h2{font-size:22px}#art .code{color:var(--sub);font-size:13px;margin-left:6px;font-weight:500}
+#art .facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px;font-size:13px;margin:10px 0}
+#art .facts b{display:block;font-size:18px;font-family:"Zen Kaku Gothic New",sans-serif}
+#art .facts small{display:block;font-size:11.5px;color:var(--sub);line-height:1.3}
+a.btnlink{display:inline-flex;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:40px;font-size:14px}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;padding:8px 8px 0;border-bottom:1px solid var(--line)}
+.tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:8px 2px;font-size:13.5px;line-height:1.25;font-weight:700;color:var(--sub)}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--acc)}
+#panel{padding:14px 18px}
+p.lead{font-size:13px;color:var(--sub);margin:0 0 10px}
+.rank{list-style:none;margin:0;padding:0}
+.rank li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:7px 0;border-bottom:1px dashed var(--line)}
+.rank .v{font-variant-numeric:tabular-nums;font-weight:800;color:var(--neg);text-align:right}
+.rank .v small{display:block;font-weight:500;color:var(--sub);font-size:11px}
+.bar{height:5px;border-radius:3px;background:var(--neg);margin-top:3px}
+.t{background:none;border:0;padding:0;min-height:0;text-align:left;cursor:pointer;font-weight:700;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.t:hover{text-decoration-color:var(--acc)}
+.t small,.sec{font-weight:500;color:var(--sub);font-size:12px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:middle}
+.note{font-size:12px;color:var(--sub);margin:10px 0 0}
+footer{padding:8px 18px;border-top:1px solid var(--line);font-size:12px;color:var(--sub)}
+footer a{text-decoration:underline;text-underline-offset:2px}
+</style>
+  <aside>
+    <section id="art"></section>
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div id="panel"></div>
+  </aside>
+</main>
+<footer>過去の値動きの相関を示したもので、将来も逆に動くことや、組み合わせて損失を抑えられることを保証するものではありません。特定の銘柄の売買を勧めるものでもありません。投資の判断はご自身で行ってください。
+<span id="srcNote"></span> 利用のされ方を知るため、Google アナリティクスを使っています（<a href="https://policies.google.com/technologies/partner-sites?hl=ja" target="_blank" rel="noopener">Googleによるデータの使用について</a>）。<a href="https://github.com/tekitodsci/stock-net" target="_blank" rel="noopener">ソースコードとデータ作成スクリプト</a></footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const S={d:null,mode:'raw',sel:null,tab:'pairs'};
+const SECTORS=['Information Technology','Communication Services','Consumer Discretionary','Consumer Staples','Health Care','Financials','Industrials','Energy','Materials','Utilities','Real Estate','ETF（参考）'];
+const SECJ={'Information Technology':'情報技術','Communication Services':'通信サービス','Consumer Discretionary':'一般消費財','Consumer Staples':'生活必需品','Health Care':'ヘルスケア','Financials':'金融','Industrials':'資本財','Energy':'エネルギー','Materials':'素材','Utilities':'公益','Real Estate':'不動産','ETF（参考）':'ETF（参考）'};
+const SCOL=['#1c7ed6','#7048e8','#e8590c','#2b8a3e','#d6336c','#0b7285','#5c940d','#862e9c','#a07a00','#495057','#c2255c','#f2c200'];
+const scol=s=>{const i=SECTORS.indexOf(s);return i<0?'#868e96':SCOL[i]};
+const secj=s=>SECJ[s]||s||'';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const track=(event,params={})=>{try{(window.dataLayer=window.dataLayer||[]).push({event,...params})}catch(e){}};
+const f2=v=>v==null?'—':(v>0?'+':'')+v.toFixed(2);
+function status(m,err){$('status').textContent=m;$('status').classList.toggle('err',!!err)}
+
+/* ---------- データ ---------- */
+function useData(d,label){
+  if(!d||!Array.isArray(d.tickers)||!Array.isArray(d.neg))throw new Error('opposites.json の形式ではありません');
+  S.d=d;S.byCode=new Map(d.tickers.map((t,i)=>[t.code,i]));S.sel=null;
+  $('codes').innerHTML=d.tickers.map(t=>`<option value="${esc(t.code)}">${esc(t.name)}</option>`).join('');
+  $('srcNote').textContent=`出典：${d.source}。`;
+  status(`${label}：${d.tickers.length}銘柄、${d.from}〜${d.to}（週ごと・${d.weeks}週）。前半と後半の区切り：${d.split}`);
+  track('load_data',{ticker_count:d.tickers.length,page:'opposites'});
+  $('empty').hidden=true;$('legend').hidden=false;draw();renderTabs();renderPanel();renderArt();
+}
+$('fileBtn').onclick=()=>$('file').click();
+$('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{useData(JSON.parse(await f.text()),f.name)}catch(err){status('読み込めませんでした：'+err.message,true)}};
+const gw=$('graphWrap');
+gw.addEventListener('dragover',e=>{e.preventDefault();gw.classList.add('drag')});
+gw.addEventListener('dragleave',()=>gw.classList.remove('drag'));
+gw.addEventListener('drop',async e=>{e.preventDefault();gw.classList.remove('drag');const f=e.dataTransfer.files[0];if(f)try{useData(JSON.parse(await f.text()),f.name)}catch(err){status('読み込めませんでした：'+err.message,true)}});
+
+const lists=()=>S.mode==='raw'?S.d.neg:S.d.negRes;
+const pairs=()=>S.mode==='raw'?S.d.pairs:S.d.pairsRes;
+const T=i=>S.d.tickers[i];
+const nm=t=>t.name&&t.name!==t.code?t.name:t.code;
+
+/* ---------- 図 ---------- */
+const svg=d3.select('#graph'),root=svg.append('g'),gL=root.append('g'),gN=root.append('g');
+const zoom=d3.zoom().scaleExtent([.2,5]).on('zoom',e=>{root.attr('transform',e.transform);queueLabels()});svg.call(zoom).on('dblclick.zoom',null);
+const sim=d3.forceSimulation().alphaDecay(.035)
+  .force('link',d3.forceLink().id(d=>d.i).distance(l=>70+60*(1+l.r)).strength(.4))
+  .force('charge',d3.forceManyBody().strength(-170)).force('collide',d3.forceCollide(d=>rad(d)+3)).force('x',d3.forceX().strength(.05)).force('y',d3.forceY().strength(.05));
+const rad=d=>5+Math.sqrt(d.deg)*3.2;
+let linkSel=gL.selectAll('line'),nodeSel=gN.selectAll('g'),needFit=true,tickN=0;
+function graphData(){
+  const P=pairs().slice(0,60).map(p=>[p[0],p[1],p[2]]);
+  if(S.sel!=null){const i=S.byCode.get(S.sel);for(const [j,r]of lists()[i].slice(0,8))if(!P.some(p=>(p[0]===i&&p[1]===j)||(p[0]===j&&p[1]===i)))P.push([i,j,r])}
+  const ids=new Map();for(const[a,b]of P){ids.set(a,(ids.get(a)||0)+1);ids.set(b,(ids.get(b)||0)+1)}
+  return{nodes:[...ids].map(([i,deg])=>{const old=nodeSel.data().find(n=>n.i===i);return{i,deg,code:T(i).code,x:old?.x,y:old?.y}}),links:P.map(([a,b,r])=>({source:a,target:b,r,key:a<b?a+'_'+b:b+'_'+a}))};
+}
+function draw(){
+  const g=graphData();
+  linkSel=gL.selectAll('line').data(g.links,d=>d.key).join('line').attr('class','link').attr('stroke-width',d=>1+Math.abs(d.r)*6);
+  nodeSel=gN.selectAll('g.node').data(g.nodes,d=>d.i).join(en=>{const n=en.append('g').attr('class','node');n.append('circle');n.append('title');n.append('text');
+    n.on('click',(e,d)=>{e.stopPropagation();select(d.code)}).call(d3.drag().on('start',(e,d)=>{if(!e.active)sim.alphaTarget(.2).restart();d.fx=d.x;d.fy=d.y}).on('drag',(e,d)=>{d.fx=e.x;d.fy=e.y}).on('end',(e,d)=>{if(!e.active)sim.alphaTarget(0);d.fx=null;d.fy=null}));return n});
+  nodeSel.select('circle').attr('r',rad).attr('fill',d=>scol(T(d.i).sector));
+  nodeSel.select('title').text(d=>`${nm(T(d.i))}（${d.code}・${secj(T(d.i).sector)}）`);
+  sim.nodes(g.nodes).on('tick',()=>{linkSel.attr('x1',d=>d.source.x).attr('y1',d=>d.source.y).attr('x2',d=>d.target.x).attr('y2',d=>d.target.y);nodeSel.attr('transform',d=>`translate(${d.x},${d.y})`);if(++tickN%6===0)queueLabels()}).on('end',()=>{queueLabels();if(needFit){needFit=false;fit()}});
+  sim.force('link').links(g.links);sim.alpha(.7).restart();needFit=true;highlight();
+}
+function highlight(){
+  const i=S.sel!=null?S.byCode.get(S.sel):null,nb=i!=null?new Set([i,...gL.selectAll('line').data().filter(l=>l.source.i===i||l.target.i===i||l.source===i||l.target===i).map(l=>{const a=l.source.i??l.source,b=l.target.i??l.target;return a===i?b:a})]):null;
+  nodeSel.classed('sel',d=>d.i===i).classed('dim',d=>nb?!nb.has(d.i):false);
+  linkSel.classed('hl',l=>i!=null&&((l.source.i??l.source)===i||(l.target.i??l.target)===i)).classed('dim',l=>i!=null&&!((l.source.i??l.source)===i||(l.target.i??l.target)===i));
+  queueLabels();
+}
+svg.on('click',()=>{if(S.sel==null)return;S.sel=null;$('toArt').hidden=true;draw();renderArt();if(S.tab==='pairs')renderPanel()});
+function fit(){
+  const N=nodeSel.data().filter(d=>d.x!=null);if(!N.length)return;
+  const r0=svg.node().getBoundingClientRect(),W=r0.width,H=r0.height-50,pad=50,xs=N.map(d=>d.x),ys=N.map(d=>d.y);
+  const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),k=Math.max(.2,Math.min(1.8,(W-pad*2)/Math.max(1,x1-x0),(H-pad*2)/Math.max(1,y1-y0)));
+  svg.transition().duration(600).call(zoom.transform,d3.zoomIdentity.translate(W/2-k*(x0+x1)/2,H/2-k*(y0+y1)/2).scale(k));
+}
+let lq=false;function queueLabels(){if(lq)return;lq=true;requestAnimationFrame(()=>{lq=false;placeLabels()})}
+function placeLabels(){
+  if(!nodeSel.size())return;const k=d3.zoomTransform(svg.node()).k,si=S.sel!=null?S.byCode.get(S.sel):null;
+  const dim=new Set();nodeSel.each(function(d){if(this.classList.contains('dim'))dim.add(d.i)});
+  const ns=nodeSel.data().filter(d=>d.x!=null&&!dim.has(d.i)).sort((a,b)=>(a.i===si?-1:b.i===si?1:b.deg-a.deg));
+  const boxes=nodeSel.data().filter(d=>d.x!=null).map(d=>{const r=rad(d)*k;return[d.x*k-r,d.y*k-r,d.x*k+r,d.y*k+r]}),show=new Map();
+  const hit=b=>boxes.some(o=>b[0]<o[2]&&b[2]>o[0]&&b[1]<o[3]&&b[3]>o[1]);
+  for(const d of ns){const fs=d.i===si?14:12,t=d.code,w=t.length*fs*.62,h=fs*1.15,cx=d.x*k,cy=d.y*k,r=rad(d)*k+2;
+    for(const[x,y,wh]of[[cx-w/2,cy-r-h,'up'],[cx-w/2,cy+r,'down'],[cx+r,cy-h/2,'right'],[cx-r-w,cy-h/2,'left']]){const b=[x,y,x+w,y+h];if(!hit(b)){boxes.push(b);show.set(d.i,[wh,fs]);break}}
+    if(d.i===si&&!show.has(d.i))show.set(d.i,['up',fs])}
+  nodeSel.classed('show',d=>show.has(d.i)).each(function(d){const tx=this.lastChild,[wh,fs]=show.get(d.i)||['up',12],r=rad(d)+2/k;tx.textContent=d.code;tx.style.fontSize=(fs/k)+'px';tx.style.strokeWidth=(3.5/k)+'px';
+    const a={up:['middle',0,-r-fs*.3/k],down:['middle',0,r+fs*.95/k],right:['start',r,fs*.35/k],left:['end',-r,fs*.35/k]}[wh];tx.setAttribute('text-anchor',a[0]);tx.setAttribute('x',a[1]);tx.setAttribute('y',a[2])});
+}
+function centerOn(i){const d=nodeSel.data().find(n=>n.i===i);if(!d||d.x==null)return;const r=svg.node().getBoundingClientRect();svg.transition().duration(500).call(zoom.translateTo,d.x,d.y,[r.width/2,(r.height-50)/2])}
+
+/* ---------- 図の見方 ---------- */
+function renderLegend(){
+  $('lgBody').innerHTML='<b style="font-size:14px">図の見方</b>'+[
+    ['<svg width="40" height="14"><line x1="1" y1="7" x2="39" y2="7" stroke="var(--neg)" stroke-width="5" stroke-opacity=".7"/></svg>','<b>赤い線</b>＝値動きが逆になりやすい組み合わせ。太いほど逆の傾向が強い'],
+    ['<svg width="40" height="24"><circle cx="8" cy="14" r="4" fill="var(--sub)"/><circle cx="28" cy="12" r="10" fill="var(--sub)"/></svg>','<b>丸の大きさ</b>＝図の中で逆の相手が多いほど大きい'],
+    ['<span></span>','<b>色</b>＝セクター（GICS）<div class="secs">'+SECTORS.map(s=>`<span><span class="dot" style="background:${scol(s)}"></span>${secj(s)}</span>`).join('')+'</div>'],
+    ['<span></span>','図には、逆の傾向が強い上位60組と、選んだ銘柄の相手を出しています。上の切り替えで「市場の動きを除く」にすると、別の組み合わせが現れます']
+  ].map(([a,b])=>`<div class="lrow">${a}<span>${b}</span></div>`).join('');
+}
+{const L=$('legend'),btn=$('lgBtn');let open=false;try{open=localStorage.getItem('op-legend')==='1'}catch(e){}
+ const set=o=>{L.classList.toggle('open',o);btn.setAttribute('aria-expanded',o);btn.textContent=o?'図の見方をしまう':'図の見方';try{localStorage.setItem('op-legend',o?'1':'0')}catch(e){}};
+ set(open);btn.onclick=e=>{e.stopPropagation();set(!L.classList.contains('open'))};$('lgBody').addEventListener('click',e=>e.stopPropagation())}
+
+/* ---------- 銘柄の欄 ---------- */
+const MODEJ={raw:'そのままの相関',res:'市場の動きを除いた相関'};
+function select(code){
+  const i=S.byCode.get(code);if(i==null){status(`「${code}」はデータにありません`,true);return}
+  S.sel=code;const ta=$('toArt');ta.textContent=`「${code}」の逆の相手を見る ↓`;ta.hidden=false;
+  track('select_stock',{ticker:code,page:'opposites'});draw();renderArt();if(S.tab==='pairs')renderPanel();setTimeout(()=>centerOn(i),700);
+}
+const tb=i=>`<button class="t" data-sel="${esc(T(i).code)}">${esc(T(i).code)}<small>${esc(nm(T(i)))}</small></button>`;
+function partnerRows(i,L){return L.map(([j,r,r1,r2])=>`<li><div>${tb(j)} <span class="sec"><span class="dot" style="background:${scol(T(j).sector)}"></span>${esc(secj(T(j).sector))}</span><div class="bar" style="width:${Math.min(100,Math.abs(r)*100)}%"></div></div><span class="v">${f2(r)}<small>前半 ${f2(r1)}／後半 ${f2(r2)}</small></span></li>`).join('')}
+function renderArt(){
+  const box=$('art');
+  if(!S.d){box.innerHTML='<p class="lead" style="margin:0">データを読み込むと、ここに銘柄の情報が出ます。</p>';return}
+  if(S.sel==null){box.innerHTML='<p class="lead" style="margin:0">上の欄で銘柄を探すか、図の丸を押すと、その銘柄と逆に動きやすい相手がここに出ます。</p>';return}
+  const i=S.byCode.get(S.sel),t=T(i),L=lists()[i];
+  box.innerHTML=`<h2>${esc(nm(t))}<span class="code">${esc(t.code)}・${esc(secj(t.sector))}</span></h2>
+   <div class="facts"><div>市場との相関<small>S&amp;P500 ETFと</small><b>${f2(t.mkt)}</b></div><div>ベータ<small>市場が1動くと</small><b>${t.beta==null?'—':t.beta.toFixed(2)}</b></div><div>期間中の変化<small>${esc(S.d.from)}〜</small><b>${t.chg==null?'—':(t.chg>=0?'+':'')+(t.chg*100).toFixed(0)+'%'}</b></div></div>
+   <h3 style="font-size:15px;margin:8px 0 2px">逆に動きやすい相手（${MODEJ[S.mode]}）</h3>
+   ${L.length?`<ul class="rank">${partnerRows(i,L)}</ul>`:`<p class="note">${MODEJ[S.mode]}では、前半・後半のどちらでも逆だった相手は見つかりませんでした。${S.mode==='raw'?'「市場の動きを除く」に切り替えると見つかることがあります。':''}</p>`}
+   <p class="note">数字は全期間の相関。前半・後半のどちらでもマイナスだった相手だけを、弱いほうの値が強い順に並べています。</p>`;
+  bindT(box);
+}
+function bindT(el){el.querySelectorAll('[data-sel]').forEach(b=>b.onclick=()=>select(b.dataset.sel))}
+
+/* ---------- タブ ---------- */
+const TABS=[['pairs','逆の組み合わせ'],['market','市場と逆の銘柄'],['about','読み方']];
+function renderTabs(){$('tabs').innerHTML=TABS.map(([k,l])=>`<button role="tab" aria-selected="${S.tab===k}" data-tab="${k}">${l}</button>`).join('');$('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.tab=b.dataset.tab;track('change_view',{view:'op_'+S.tab});renderTabs();renderPanel()})}
+function renderPanel(){
+  const p=$('panel');if(!S.d){p.innerHTML='';return}
+  if(S.tab==='pairs'){const P=pairs().slice(0,40);
+    p.innerHTML=`<p class="lead">市場全体（${S.d.tickers.length}銘柄）で、値動きが逆になりやすい組み合わせ（${MODEJ[S.mode]}）。前半・後半のどちらでも逆だったものを、弱いほうの値が強い順に並べています。</p><ul class="rank">${P.map(([a,b,r,r1,r2])=>`<li><div>${tb(a)}<br>${tb(b)}<div class="bar" style="width:${Math.min(100,Math.abs(r)*100)}%"></div></div><span class="v">${f2(r)}<small>前半 ${f2(r1)}／後半 ${f2(r2)}</small></span></li>`).join('')}</ul>`}
+  if(S.tab==='market'){const M=S.d.tickers.map((t,i)=>[i,t.mkt]).filter(x=>x[1]!=null&&T(x[0]).code!=='SPY').sort((a,b)=>a[1]-b[1]).slice(0,30);
+    p.innerHTML=`<p class="lead">S&amp;P500 ETF（市場全体）との相関が低い順。上位ほど、市場が下がる週に持ちこたえやすかった銘柄です。マイナスなら、市場と逆に動きやすかったことを示します。</p><ul class="rank">${M.map(([i,v])=>`<li><div>${tb(i)} <span class="sec"><span class="dot" style="background:${scol(T(i).sector)}"></span>${esc(secj(T(i).sector))}</span></div><span class="v" style="color:${v<0?'var(--neg)':'var(--ink)'}">${f2(v)}<small>ベータ ${T(i).beta==null?'—':T(i).beta.toFixed(2)}</small></span></li>`).join('')}</ul>`}
+  if(S.tab==='about'){p.innerHTML=`<div style="font-size:14px">
+    <h3 style="font-size:16px;margin:0 0 6px">2つの相関の見方</h3>
+    <p><b>そのままの相関</b>：週ごとの値動きの相関です。株はみな市場全体の上げ下げにつられるので、個別株どうしで大きくマイナスになる組み合わせは多くありません。金や国債など、株以外の値動きとの組み合わせが上位に来やすくなります。</p>
+    <p><b>市場の動きを除いた相関</b>：各銘柄の値動きから、S&amp;P500全体につられた分（ベータ×市場の動き）を差し引いた残りどうしの相関です。「市場と関係なく、互いに逆を向く」組み合わせが見えます。原油高で得をする会社と損をする会社、金利上昇で得をする会社と損をする会社などです。</p>
+    <h3 style="font-size:16px;margin:14px 0 6px">偶然を減らす工夫</h3>
+    <p>約500銘柄では、組み合わせが12万通り以上あり、たまたま逆に動いた組み合わせも必ず出てきます。そこで期間を前半（〜${esc(S.d.split)}）と後半に分け、<b>全期間・前半・後半のすべてでマイナス</b>だった組み合わせだけを残し、3つのうち弱いほうの値で並べています。</p>
+    <h3 style="font-size:16px;margin:14px 0 6px">注意</h3>
+    <p>過去の傾向で、これからも続くとは限りません。急落の局面では、ふだん逆に動く組み合わせもそろって下がることがあります。インバース型・レバレッジ型のETFは入れていません。</p></div>`}
+  bindT(p);
+}
+
+/* ---------- 入力 ---------- */
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{S.mode=b.dataset.mode;document.querySelectorAll('[data-mode]').forEach(x=>x.setAttribute('aria-pressed',x===b));track('change_setting',{setting:'op_'+S.mode});if(S.d){draw();renderArt();renderPanel()}});
+$('q').addEventListener('change',()=>{const v=$('q').value.trim();if(!v||!S.d)return;let c=S.byCode.has(v.toUpperCase())?v.toUpperCase():null;
+  if(!c){const t=S.d.tickers.find(t=>t.name.toLowerCase().includes(v.toLowerCase()));c=t?.code}
+  if(c){select(c);$('q').value=''}else status(`「${v}」は見つかりませんでした`,true)});
+$('toArt').onclick=()=>$('art').scrollIntoView({behavior:'smooth',block:'start'});
+{const r=svg.node().getBoundingClientRect();svg.call(zoom.transform,d3.zoomIdentity.translate(r.width/2,(r.height-50)/2))}
+renderLegend();renderTabs();renderArt();renderPanel();
+fetch('opposites.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>useData(d,'公開データ')).catch(()=>status('データがまだありません。Colabで作った opposites.json を「データを読み込む」で選ぶか、この画面にドラッグしてください。'));
+}
+</script>
+</body>
+</html>
