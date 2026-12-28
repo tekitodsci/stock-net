@@ -5,6 +5,14 @@
 - 公開ページ：https://tekitodsci.github.io/stock-net/
 - データはあなたが読み込んだファイルで、ブラウザの中だけで計算します。保有銘柄も外には送りません。
 
+## 企業のつながり（有価証券報告書）
+
+- 公開ページ：https://tekitodsci.github.io/stock-net/companies.html
+- 有価証券報告書の「大株主の状況」と「株式の保有状況（特定投資株式の明細）」から、会社どうしの資本のつながりを網で示します
+- データは [企業のつながり_データ作成.py](企業のつながり_データ作成.py) を Colab で実行して作る `companies.json`（EDINET API のキーが必要）
+- 個人の大株主は名前を残さず、人数と合計の割合だけを残します。信託銀行の信託口・海外の名義人・持株会も合計の割合として残します
+- 出典：EDINET（金融庁）、日本取引所グループ「東証上場銘柄一覧」
+
 ## 逆の動きさがし（S&P500）
 
 - 公開ページ：https://tekitodsci.github.io/stock-net/opposites.html
