@@ -29,6 +29,20 @@ input[type=text]{background:var(--panel);border:1px solid var(--line);border-rad
 a{color:inherit;text-decoration:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<style>
+#guideBtn{font-weight:700}
+#guide{width:min(680px,calc(100vw - 24px));max-height:min(86vh,900px);padding:0;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);box-shadow:0 12px 40px rgb(0 0 0/.25)}
+#guide::backdrop{background:rgb(0 0 0/.35)}
+#guide .gh{position:sticky;top:0;display:flex;align-items:center;gap:10px;padding:14px 18px;background:var(--panel);border-bottom:1px solid var(--line)}
+#guide .gh h2{font-size:20px;margin:0 auto 0 0}
+#guide .gb{padding:6px 20px 20px;font-size:14.5px;line-height:1.75}
+#guide h3{font-size:16px;margin:18px 0 4px}
+#guide p{margin:0 0 6px}
+#guide ul{margin:4px 0 6px;padding-left:1.2em}
+#guide li{margin:2px 0}
+#guide .k{font-weight:700}
+#guide .warn{border-left:3px solid var(--line);padding-left:10px;color:var(--sub)}
+</style>
 </head>
 <body>
 <!-- Google Tag Manager (noscript) -->
@@ -54,6 +68,7 @@ header h1 small{display:block;font-size:13px;font-weight:500;color:var(--sub);ma
     <input type="text" id="q" list="codes" placeholder="銘柄を探す（例：DAL、Exxon）" autocomplete="off" aria-label="銘柄を探す">
     <datalist id="codes"></datalist>
     <span class="seg" role="group" aria-label="相関の見方"><button type="button" data-mode="raw" aria-pressed="true">そのままの相関</button><button type="button" data-mode="res" aria-pressed="false">市場の動きを除く</button></span>
+    <button type="button" id="guideBtn">読むときのヒント</button>
     <button id="fileBtn" type="button">データを読み込む</button>
     <input type="file" id="file" accept=".json,application/json" hidden>
     <a class="btnlink" href="./">値動きのつながりへ</a>
@@ -286,6 +301,31 @@ $('toArt').onclick=()=>$('art').scrollIntoView({behavior:'smooth',block:'start'}
 renderLegend();renderTabs();renderArt();renderPanel();
 fetch('opposites.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>useData(d,'公開データ')).catch(()=>status('データがまだありません。Colabで作った opposites.json を「データを読み込む」で選ぶか、この画面にドラッグしてください。'));
 }
+</script>
+<dialog id="guide" aria-labelledby="guideTitle"><div class="gh"><h2 id="guideTitle">読むときのヒント</h2><button type="button" class="gclose">閉じる</button></div><div class="gb">
+<h3>「逆に動く」は、「逆を向きやすい」程度</h3>
+<p>いちばん強い組み合わせでも、相関はおよそ−0.5です。片方が下がった週に、もう片方が必ず上がるわけではありません。「下がった週に、上がっていることが比較的多かった」くらいに受け止めてください。</p>
+<h3>2つの見方の違い</h3>
+<ul>
+<li><span class="k">そのままの相関</span>：実際の値動きどうしの関係です。株どうしは市場全体につられて同じ向きに動くので、強いマイナスが出るのは、金・国債・ドルなど株以外のものとの組み合わせが中心になります。</li>
+<li><span class="k">市場の動きを除いた相関</span>：S&amp;P500全体につられた分を差し引いた、残りの部分どうしの関係です。半導体と決済、エネルギーと大型テックのように、「お金がどちらに向かうか」の入れ替わりが見えます。</li>
+</ul>
+<p class="warn">市場の動きを除いた相関がマイナスでも、両方を持てば市場全体の下げから守られるわけではありません。市場が大きく下がれば、どちらも下がります。打ち消し合うのは、市場の動きを除いた残りの部分だけです。</p>
+<h3>偶然を減らす工夫と、その限界</h3>
+<p>約500銘柄では組み合わせが12万通りを超え、偶然マイナスになるものも必ず混じります。このページは、期間の前半・後半・全体のすべてでマイナスだったものだけを残しています。それでも偶然を完全には除けないので、「なぜ逆に動くのか」の理由（原油、金利、為替など）を説明できる組み合わせほど信頼できます。</p>
+<h3>局面が変わると、関係も変わる</h3>
+<p>株と国債は、長いあいだ逆に動きやすい関係でした。ところが、インフレで金利が急に上がった2022年には、両方がそろって大きく下がりました。逆の関係は、その裏にある経済の条件が続くあいだだけ成り立つものです。</p>
+<h3>円で持つときは為替も効く</h3>
+<p>ここでの値動きはドル建てです。日本から円で持つと、ドル円の動きが上乗せされるので、組み合わせの効き方が変わります。たとえば米ドルとの逆相関は、円で見るとほとんど消えることがあります。</p>
+<h3>逆のものを組み合わせると、もうけも打ち消し合う</h3>
+<p>値動きの振れ幅は小さくなりますが、片方の上がり分をもう片方の下がり分が削るので、全体の伸びも抑えられます。ねらいは「大きく増やす」ではなく「大きく減らさない」です。</p>
+<p class="warn">過去の値動きの傾向で、将来を保証するものではありません。特定の銘柄の売買を勧めるものでもありません。</p>
+</div></dialog>
+<script>
+{const g=document.getElementById('guide'),b=document.getElementById('guideBtn');
+ b.onclick=()=>{g.showModal();try{(window.dataLayer=window.dataLayer||[]).push({event:'open_guide',page:location.pathname})}catch(e){}};
+ g.querySelector('.gclose').onclick=()=>g.close();
+ g.addEventListener('click',e=>{if(e.target===g)g.close()});}
 </script>
 </body>
 </html>

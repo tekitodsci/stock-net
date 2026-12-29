@@ -29,6 +29,20 @@ select,textarea{background:var(--panel);border:1px solid var(--line);border-radi
 a{color:inherit;text-decoration:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<style>
+#guideBtn{font-weight:700}
+#guide{width:min(680px,calc(100vw - 24px));max-height:min(86vh,900px);padding:0;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);box-shadow:0 12px 40px rgb(0 0 0/.25)}
+#guide::backdrop{background:rgb(0 0 0/.35)}
+#guide .gh{position:sticky;top:0;display:flex;align-items:center;gap:10px;padding:14px 18px;background:var(--panel);border-bottom:1px solid var(--line)}
+#guide .gh h2{font-size:20px;margin:0 auto 0 0}
+#guide .gb{padding:6px 20px 20px;font-size:14.5px;line-height:1.75}
+#guide h3{font-size:16px;margin:18px 0 4px}
+#guide p{margin:0 0 6px}
+#guide ul{margin:4px 0 6px;padding-left:1.2em}
+#guide li{margin:2px 0}
+#guide .k{font-weight:700}
+#guide .warn{border-left:3px solid var(--line);padding-left:10px;color:var(--sub)}
+</style>
 </head>
 <body>
 <!-- Google Tag Manager (noscript) -->
@@ -51,6 +65,7 @@ header h1 small{display:block;font-size:13px;font-weight:500;color:var(--sub);ma
   <div class="ctl">
     <button class="main" id="fileBtn" type="button">データを読み込む</button>
     <input type="file" id="file" accept=".json,.csv,application/json,text/csv" hidden>
+    <button type="button" id="guideBtn">読むときのヒント</button>
     <a class="btnlink" href="companies.html" style="font-size:14px">企業のつながり（有報）</a>
     <a class="btnlink" href="opposites.html" style="font-size:14px">逆の動きさがし（S&amp;P500）</a>
     <label>期間 <select id="period"><option value="3">直近3か月</option><option value="6">6か月</option><option value="12" selected>1年</option><option value="24">2年</option><option value="36">3年</option></select></label>
@@ -417,6 +432,31 @@ fetch('sample.json',{method:'HEAD'}).then(r=>{if(r.ok){$('sampleBtn').hidden=fal
 // 前回のデータ
 try{const d=JSON.parse(localStorage.getItem('sn-data')||'null');if(d)useData(d,'前回のデータ')}catch(e){}
 }
+</script>
+<dialog id="guide" aria-labelledby="guideTitle"><div class="gh"><h2 id="guideTitle">読むときのヒント</h2><button type="button" class="gclose">閉じる</button></div><div class="gb">
+<h3>相関は「一緒に動いた度合い」で、理由までは語らない</h3>
+<p>2つの銘柄の値動きがどれだけそろっていたかを、−1〜+1で表したものです。線でつながっていても、片方がもう片方を動かしているとは限りません。金利、為替、景気、流行のテーマ（AIなど）といった共通の要因に、同じように反応しているだけのことがほとんどです。</p>
+<h3>まとまりは業種ではなく「同じ要因への反応」</h3>
+<p>色の分かれ方は、業種の分類とずれることがあります。業種が違うのに同じ群に入ったら、「何に同じように反応しているのか」を考えるのが読みどころです。たとえば、商社と銀行が同じ群に入るのは、どちらも金利や景気の先行きに敏感だからかもしれません。</p>
+<h3>連動の中心は、市場全体の代わり</h3>
+<p>多くの銘柄と強くつながる中心の銘柄は、市場全体の動きをよく映しています。中心近くの銘柄を何本持っても、値動きはあまり分散されません。</p>
+<h3>期間と刻みで、網は変わる</h3>
+<ul>
+<li><span class="k">期間</span>：短い期間は最近の出来事に引っぱられ、長い期間は平均的な関係を示します。同じ組み合わせが、期間を変えても強くつながっているかを見ると確かです。</li>
+<li><span class="k">週ごと・日ごと</span>：日本と米国は取引の時間がずれるので、日ごとでは日米のつながりが弱く出ます。日米を混ぜるときは週ごとが向いています。</li>
+</ul>
+<h3>分散チェックの「実質○銘柄分」</h3>
+<p>保有の比率と銘柄どうしの相関から、「互いに関係のない銘柄を何本持っているのと同じか」を出したものです。S&amp;P500とNASDAQ100の投資信託を半分ずつ持つと、名前は2本でも、実質はほぼ1本分になります。銘柄の数より、この数字のほうが分散の実態に近いと考えてください。</p>
+<h3>急落のときは、つながりが強まる</h3>
+<p class="warn">ふだんはばらばらに動く銘柄も、相場が大きく崩れる局面ではそろって下がり、相関が1に近づきがちです。平時の網で「分散できている」と見えても、いちばん守ってほしいときに効かないことがあります。</p>
+<h3>過去のデータであること</h3>
+<p>示しているのは、読み込んだデータの期間の関係です。これからも同じとは限らず、特定の銘柄の売買を勧めるものでもありません。</p>
+</div></dialog>
+<script>
+{const g=document.getElementById('guide'),b=document.getElementById('guideBtn');
+ b.onclick=()=>{g.showModal();try{(window.dataLayer=window.dataLayer||[]).push({event:'open_guide',page:location.pathname})}catch(e){}};
+ g.querySelector('.gclose').onclick=()=>g.close();
+ g.addEventListener('click',e=>{if(e.target===g)g.close()});}
 </script>
 </body>
 </html>

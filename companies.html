@@ -86,6 +86,20 @@ p.lead{font-size:13px;color:var(--sub);margin:0 0 10px}
 footer{padding:8px 18px;border-top:1px solid var(--line);font-size:12px;color:var(--sub)}
 @media(max-width:900px){main{grid-template-columns:1fr;height:auto}#graphWrap{height:62vh;border-right:0;border-bottom:1px solid var(--line)}}
 </style>
+<style>
+#guideBtn{font-weight:700}
+#guide{width:min(680px,calc(100vw - 24px));max-height:min(86vh,900px);padding:0;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);box-shadow:0 12px 40px rgb(0 0 0/.25)}
+#guide::backdrop{background:rgb(0 0 0/.35)}
+#guide .gh{position:sticky;top:0;display:flex;align-items:center;gap:10px;padding:14px 18px;background:var(--panel);border-bottom:1px solid var(--line)}
+#guide .gh h2{font-size:20px;margin:0 auto 0 0}
+#guide .gb{padding:6px 20px 20px;font-size:14.5px;line-height:1.75}
+#guide h3{font-size:16px;margin:18px 0 4px}
+#guide p{margin:0 0 6px}
+#guide ul{margin:4px 0 6px;padding-left:1.2em}
+#guide li{margin:2px 0}
+#guide .k{font-weight:700}
+#guide .warn{border-left:3px solid var(--line);padding-left:10px;color:var(--sub)}
+</style>
 </head>
 <body>
 <!-- Google Tag Manager (noscript) -->
@@ -101,6 +115,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <span class="seg" role="group" aria-label="広げる段数"><button type="button" data-hop="1" aria-pressed="true">1段</button><button type="button" data-hop="2" aria-pressed="false">2段</button></span>
     <label class="ck"><input type="checkbox" id="useSh" checked><i style="background:var(--sh)"></i>大株主</label>
     <label class="ck"><input type="checkbox" id="useCs" checked><i style="background:var(--cs)"></i>政策保有</label>
+    <button type="button" id="guideBtn">読むときのヒント</button>
     <button id="fileBtn" type="button">データを読み込む</button><input type="file" id="file" accept=".json,application/json" hidden>
   </div>
 </header>
@@ -325,6 +340,42 @@ gw.addEventListener('drop',async e=>{e.preventDefault();gw.classList.remove('dra
 renderArt();renderTabs();renderPanel();
 fetch('companies.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>useData(d,'公開データ')).catch(()=>status('データがまだありません。Colabで作った companies.json を「データを読み込む」で選ぶか、この画面にドラッグしてください。'));
 }
+</script>
+<dialog id="guide" aria-labelledby="guideTitle"><div class="gh"><h2 id="guideTitle">読むときのヒント</h2><button type="button" class="gclose">閉じる</button></div><div class="gb">
+<h3>2つの線の意味の違い</h3>
+<ul>
+<li><span class="k">大株主（青）</span>：その会社の株を多く持つ上位の株主です。親会社、グループ会社、銀行・生命保険、創業家の資産管理会社などが並びます。会社を「支配・支える」側の関係です。</li>
+<li><span class="k">政策保有（橙）</span>：取引関係の維持や強化のために持つ他社の株です。お金をふやすためではなく、関係のための保有です。割合は小さくても、金額は大きいことがあります。</li>
+</ul>
+<h3>割合の目安</h3>
+<ul>
+<li><span class="k">5%超</span>：大量保有報告書を出す義務が生じ、市場から注目される水準</li>
+<li><span class="k">20%以上</span>：持分法の対象になることが多く、経営に大きな影響を持つ</li>
+<li><span class="k">3分の1超</span>：合併や定款変更などの特別決議を、単独で止められる</li>
+<li><span class="k">50%超</span>：子会社。上場したままなら「親子上場」で、少数株主との利害のずれがよく問題になる</li>
+</ul>
+<h3>持ち合いを読むときの視点</h3>
+<p>互いに株を持ち合うと、経営は安定しますが、株主としての目が甘くなりがちです。そのため東証や機関投資家は、長年縮小を求めてきました。持ち合いが多い会社は、裏返せば買収されにくい会社でもあります。網の中心に銀行・生命保険・損害保険が多いのは、戦後の「メインバンク」を軸にした企業グループの名残です。</p>
+<h3>見えていない株主</h3>
+<p>大株主の上位には、たいてい信託銀行の「信託口」や海外の名義人が入っています。これは年金や投資信託、海外の機関投資家の名義で、本当の持ち主は外からはわかりません。このページでは、線にせず合計の割合だけを示しています。合計が大きい会社ほど、市場の機関投資家の目にさらされている会社です。</p>
+<h3>時点がずれていること</h3>
+<p>各社の有報は、それぞれの決算期末の姿です。3月決算と12月決算の会社では、半年以上ずれることがあります。有報が出たあとに売却やTOBがあれば、いまの姿とは違います。気になる関係は、リンクから原典の有報や、その後の大量保有報告書で確かめてください。</p>
+<h3>「子会社が保有」の意味</h3>
+<p>持株会社のグループでは、実際に株を持つのは子会社（銀行グループなら銀行）のことが多く、その分は持株会社の有報に載ります。このページでは持株会社から出る線にまとめ、一覧に「子会社が保有」と印を付けています。</p>
+<h3>名寄せの限界</h3>
+<p class="warn">会社名の表記の違いを機械的にそろえているので、同じ会社が別の丸になったり、社名変更前の古い名前で残ったりします。つながりが見当たらないときは、別の表記で探してみてください。</p>
+<h3>読みどころの例</h3>
+<ul>
+<li>親会社が大株主1位にいる上場子会社（完全子会社化のTOBが起きやすい）</li>
+<li>取引先どうしの持ち合いが厚い業界と、ほとんどない業界の違い</li>
+<li>「なぜこの会社がこの株を持っているのか」を有報の保有目的の欄でたどると、取引や救済の歴史が出てくることがあります</li>
+</ul>
+</div></dialog>
+<script>
+{const g=document.getElementById('guide'),b=document.getElementById('guideBtn');
+ b.onclick=()=>{g.showModal();try{(window.dataLayer=window.dataLayer||[]).push({event:'open_guide',page:location.pathname})}catch(e){}};
+ g.querySelector('.gclose').onclick=()=>g.close();
+ g.addEventListener('click',e=>{if(e.target===g)g.close()});}
 </script>
 </body>
 </html>
