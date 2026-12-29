@@ -100,6 +100,11 @@ footer{padding:8px 18px;border-top:1px solid var(--line);font-size:12px;color:va
 #guide .k{font-weight:700}
 #guide .warn{border-left:3px solid var(--line);padding-left:10px;color:var(--sub)}
 </style>
+<style>
+a.home{flex:0 0 100%;display:inline-flex;align-items:center;gap:7px;width:max-content;max-width:100%;font-size:13px;font-weight:700;color:var(--sub);text-decoration:none;margin-bottom:-4px}
+a.home svg{width:20px;height:20px;flex:none}
+a.home:hover{color:var(--ink)}
+</style>
 </head>
 <body>
 <!-- Google Tag Manager (noscript) -->
@@ -107,6 +112,7 @@ footer{padding:8px 18px;border-top:1px solid var(--line);font-size:12px;color:va
 height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <!-- End Google Tag Manager (noscript) -->
 <header>
+  <a class="home" href="/" aria-label="つながりで読む（アプリの一覧へ）"><svg viewBox="0 0 20 20" aria-hidden="true"><g stroke="currentColor" stroke-width="1.6"><line x1="5" y1="6" x2="15" y2="6"/><line x1="5" y1="6" x2="10" y2="15"/><line x1="15" y1="6" x2="10" y2="15"/></g><circle cx="5" cy="6" r="2.8" fill="#2f6fc0"/><circle cx="15" cy="6" r="2.8" fill="#2b8a3e"/><circle cx="10" cy="15" r="2.8" fill="#8e3fb5"/></svg>つながりで読む</a>
   <h1>企業のつながり<small>有価証券報告書の「大株主」と「政策保有株式」から、日本企業の資本のつながりを見る</small></h1>
   <div class="ctl">
     <input type="text" id="q" list="names" placeholder="会社名で探す（例：トヨタ）" autocomplete="off" aria-label="会社名で探す">
