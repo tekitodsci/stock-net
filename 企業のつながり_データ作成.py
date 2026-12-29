@@ -3,6 +3,7 @@
 #
 # EDINET（金融庁）から、直近1年ほどに出された有価証券報告書（約4,200社）を取り、
 # 「大株主の状況」と「政策保有株式（特定投資株式の明細）」を抜き出して companies.json を作ります。
+# 政策保有株式は、提出会社の分に加えて、銀行グループの銀行のような「最大保有会社」「次に大きい会社」の分も読みます。
 #
 # 使い方
 # 1. EDINETでAPIキーを取る（無料）。下の APIキー に貼る
@@ -52,7 +53,7 @@ def norm(s):
     return s.upper()
 
 
-CUSTODY = re.compile(r"信託口|投信口|証券$|証券 |短資|証券金融|マスタートラスト|カストディ|資産管理サービス|常任代理人|STATE STREET|NORTHERN TRUST|JP ?MORGAN|"
+CUSTODY = re.compile(r"信託口|INTERACTIVE BROKERS|投信口|証券$|証券 |短資|証券金融|マスタートラスト|カストディ|資産管理サービス|常任代理人|STATE STREET|NORTHERN TRUST|JP ?MORGAN|"
                      r"BNY|BANK OF NEW YORK|MELLON|CITIBANK|HSBC|SSBTC|GOLDMAN|MORGAN STANLEY|BARCLAYS|UBS AG|BNP PARIBAS|"
                      r"SMBC日興証券|野村證券|大和証券|みずほ証券|楽天証券|SBI証券|松井証券|マネックス証券|auカブコム証券", re.I)
 ESOP = re.compile(r"持株会")
@@ -88,7 +89,16 @@ def num(v):
 
 
 # ---------------- 有報のCSVから抜き出す ----------------
-SPEC = "DetailsOfSpecifiedInvestmentEquitySecuritiesHeldForPurposesOtherThanPureInvestmentReportingCompany"
+SPEC = "DetailsOfSpecifiedInvestmentEquitySecuritiesHeldForPurposesOtherThanPureInvestment"
+
+
+def scope_of(el, lab):
+    """明細がどの会社の分か：R=提出会社、1=最大保有会社（銀行グループの銀行など）、2=次に大きい会社。"""
+    if "SecondLargest" in el or "次に大きい" in lab:
+        return "2"
+    if "Largest" in el or "最大保有会社" in lab:
+        return "1"
+    return "R"
 
 
 def read_zip(content):
@@ -128,8 +138,11 @@ def parse(df):
     # 政策保有株式：明細の行（Row1Member など）ごとに銘柄・株式数・簿価・相手の保有の有無を組にする
     rows = {}
     for _, r in cur[cur["id"].str.contains(SPEC, na=False)].iterrows():
-        d = rows.setdefault(r["ctx"], {})
         el, lab = r["id"].split(":")[-1], str(r["label"])
+        if "Deemed" in el or "みなし" in lab:
+            continue
+        sc = scope_of(el, lab)
+        d = rows.setdefault((sc, r["ctx"]), {"scope": sc})
         if el.startswith("NameOfSecurities") or lab.startswith("銘柄"):
             d["name"] = r["v"]
         elif el.startswith("NumberOfShares") or lab.startswith("株式数"):
@@ -139,7 +152,7 @@ def parse(df):
         elif "保有の有無" in lab or el.startswith("Whether"):
             v = unicodedata.normalize("NFKC", str(r["v"])).strip()
             d["mutual"] = 1 if v.startswith("有") else 0 if v.startswith("無") else None
-    holds = [v for v in rows.values() if v.get("name")]
+    holds = [v for v in rows.values() if v.get("name")]   # 各行に scope（R/1/2）が付く
     return {"majors": majors, "holds": holds}
 
 
@@ -202,11 +215,20 @@ def build(docs, parsed, jpx=None):
             elif kind in ("custody", "esop"):
                 s[kind] = round(s[kind] + pct, 2)
         summary[ci] = [s["person"][0], s["person"][1], s["custody"], s["esop"]]
+        merged = {}
         for h in p["holds"]:
             ti = node_for(h["name"])
-            if ti is not None and ti != ci:
-                book = h.get("book")
-                cs.append([ci, ti, None if book is None else round(book / 1e6, 1), h.get("mutual")])
+            if ti is None or ti == ci:
+                continue
+            m = merged.setdefault(ti, [0.0, None, set(), False])
+            if h.get("book") is not None:
+                m[0] += h["book"]
+                m[3] = True
+            if h.get("mutual") is not None:
+                m[1] = max(m[1] or 0, h["mutual"])
+            m[2].add(h.get("scope", "R"))
+        for ti, (book, mut, scopes, has) in merged.items():
+            cs.append([ci, ti, round(book / 1e6, 1) if has else None, mut, "".join(sorted(scopes))])
     return {
         "title": "企業のつながり",
         "generated": datetime.date.today().isoformat(),
@@ -214,7 +236,7 @@ def build(docs, parsed, jpx=None):
         "docs": len(docs),
         "nodes": nodes,          # [名前, c=有報提出会社/o=その他の団体, 証券コード, 市場P/S/G, 業種, docID, 決算期末]
         "sh": sh,                # 大株主：[株主, 会社, 割合%, 順位]
-        "cs": cs,                # 政策保有：[保有する会社, 銘柄の会社, 貸借対照表計上額（百万円）, 相手も当社株を保有=1]
+        "cs": cs,                # 政策保有：[保有する会社, 銘柄の会社, 貸借対照表計上額（百万円）, 相手も当社株を保有=1, 保有している会社 R=本体/1=最大保有会社/2=次に大きい会社]
         "summary": {str(k): v for k, v in summary.items()},  # 会社ごと：[個人の人数, 個人の割合計, 信託口などの割合計, 持株会の割合計]
     }
 
@@ -230,7 +252,7 @@ if __name__ == "__main__":
     except Exception:
         CACHE = "edinet_cache"
     os.makedirs(CACHE + "/lists", exist_ok=True)
-    os.makedirs(CACHE + "/docs", exist_ok=True)
+    os.makedirs(CACHE + "/docs2", exist_ok=True)
     ses = requests.Session()
 
     def get(url, **params):
@@ -276,7 +298,7 @@ if __name__ == "__main__":
     # 2. 各社の有報のCSV
     parsed, t0 = {}, time.time()
     for n, d in enumerate(docs, 1):
-        path = f"{CACHE}/docs/{d['docID']}.json"
+        path = f"{CACHE}/docs2/{d['docID']}.json"
         if os.path.exists(path):
             parsed[d["docID"]] = json.load(open(path, encoding="utf-8"))
         else:

@@ -74,6 +74,7 @@ aside section{padding:16px 18px;border-bottom:1px solid var(--line)}
 .list .more{color:var(--sub);font-size:12.5px;border:0}
 .t{background:none;border:0;padding:0;min-height:0;text-align:left;cursor:pointer;font-weight:700;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
 .t:hover{text-decoration-color:var(--acc)}
+.sub{font-size:11.5px;color:var(--sub);font-weight:500;margin-left:5px}
 .badge{display:inline-block;font-size:11px;font-weight:700;border-radius:4px;padding:0 5px;margin-left:5px;background:var(--both);color:light-dark(#fff,#140f18);vertical-align:1px}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:middle}
 .note{font-size:12.5px;color:var(--sub);margin:6px 0 0}
@@ -146,7 +147,7 @@ function useData(d,label){
   out=N.map(()=>[]);inn=N.map(()=>[]);pairs=new Map();
   const P=(a,b)=>{const k=a<b?a+'_'+b:b+'_'+a;let p=pairs.get(k);if(!p){p={a:Math.min(a,b),b:Math.max(a,b),k,sh:0,cs:0,ab:false,ba:false,w:0,mut:false};pairs.set(k,p)}return p};
   for(const[h,c,pct,rank]of d.sh){const e={t:'sh',from:h,to:c,pct,rank};out[h].push(e);inn[c].push(e);const p=P(h,c);p.sh=1;p[h<c?'ab':'ba']=true;p.w+=(pct||1)*100}
-  for(const[a,t,book,mut]of d.cs){const e={t:'cs',from:a,to:t,book,mut};out[a].push(e);inn[t].push(e);const p=P(a,t);p.cs=1;p[a<t?'ab':'ba']=true;p.w+=(book||10);if(mut===1)p.mutFlag=true}
+  for(const[a,t,book,mut,sc]of d.cs){const e={t:'cs',from:a,to:t,book,mut,sc:sc||'R'};out[a].push(e);inn[t].push(e);const p=P(a,t);p.cs=1;p[a<t?'ab':'ba']=true;p.w+=(book||10);if(mut===1)p.mutFlag=true}
   for(const p of pairs.values())p.mut=p.ab&&p.ba;
   if(!N.some(n=>n[3])&&S.range==='P'){S.range='L';$('range').value='L'}
   deg=N.map(()=>0);for(const p of pairs.values()){deg[p.a]++;deg[p.b]++}
@@ -266,8 +267,9 @@ function renderArt(){
   if(sm){if(sm[0])majors.push(`<span>個人の大株主 ${sm[0]}名（名前は表示しません）</span><span class="v">計${sm[1].toFixed(2)}%</span>`);
     if(sm[2])majors.push(`<span>信託銀行の信託口・海外の名義人など</span><span class="v">計${sm[2].toFixed(2)}%</span>`);
     if(sm[3])majors.push(`<span>持株会</span><span class="v">計${sm[3].toFixed(2)}%</span>`)}
-  const holds=out[c].filter(e=>e.t==='cs').sort((a,b)=>(b.book||0)-(a.book||0)).map(e=>`<span>${tb(e.to)}${mut(e.to)}</span><span class="v">${oku(e.book)}</span>`);
-  const heldBy=inn[c].filter(e=>e.t==='cs').sort((a,b)=>(b.book||0)-(a.book||0)).map(e=>`<span>${tb(e.from)}${mut(e.from)}</span><span class="v">${oku(e.book)}</span>`);
+  const scl=e=>e.sc==='R'?'':e.sc.includes('R')?'<span class="sub">本体と子会社</span>':'<span class="sub">子会社が保有</span>';
+  const holds=out[c].filter(e=>e.t==='cs').sort((a,b)=>(b.book||0)-(a.book||0)).map(e=>`<span>${tb(e.to)}${mut(e.to)}${scl(e)}</span><span class="v">${oku(e.book)}</span>`);
+  const heldBy=inn[c].filter(e=>e.t==='cs').sort((a,b)=>(b.book||0)-(a.book||0)).map(e=>`<span>${tb(e.from)}${mut(e.from)}${scl(e)}</span><span class="v">${oku(e.book)}</span>`);
   const majorOf=out[c].filter(e=>e.t==='sh').sort((a,b)=>(b.pct||0)-(a.pct||0)).map(e=>`<span>${tb(e.to)}${mut(e.to)}</span><span class="v">${e.pct==null?'—':e.pct.toFixed(2)+'%'}（${e.rank}位）</span>`);
   const link=n[5]?` ・ <a href="https://disclosure2.edinet-fsa.go.jp/WZEK0040.aspx?${esc(n[5])}" target="_blank" rel="noopener">有価証券報告書（EDINET）</a>`:'';
   box.innerHTML=`<h2>${esc(n[0])}</h2><div class="meta"><span class="dot" style="background:${kcol[k]||'#888'}"></span>${esc(kname[k]||'上場')}${n[2]?' ・ '+esc(n[2]):''}${n[4]?' ・ '+esc(n[4]):''}${n[6]?' ・ '+esc(n[6])+'時点':''}${link}</div>
@@ -275,7 +277,7 @@ function renderArt(){
    ${n[1]==='c'?`<h3>政策保有株式（この会社が持つ株）</h3>${listHTML(holds)}`:''}
    <h3>この会社の株を政策保有している会社</h3>${listHTML(heldBy)}
    <h3>この会社が大株主になっている会社</h3>${listHTML(majorOf)}
-   <p class="note">金額は貸借対照表計上額。「持ち合い」は、互いに相手の大株主か政策保有の欄に名前がある組み合わせです。</p>`;
+   <p class="note">金額は貸借対照表計上額。「子会社が保有」は、銀行グループの銀行のように、グループで最も多く株を持つ子会社などの分です（持株会社の有報に載っています）。「持ち合い」は、互いに相手の大株主か政策保有の欄に名前がある組み合わせです。</p>`;
   bind(box);
 }
 function bind(el){el.querySelectorAll('[data-sel]').forEach(b=>b.onclick=()=>select(+b.dataset.sel));
@@ -298,7 +300,7 @@ function renderPanel(){
   if(S.tab==='about'){p.innerHTML=`<div style="font-size:14px">
     <h3 style="font-size:16px;margin:0 0 6px">2つのつながり</h3>
     <p><b>大株主</b>：各社の有価証券報告書「大株主の状況」に載る、持株数の多い上位（ふつう10名）です。親会社・グループ会社、銀行や生命保険会社、創業家の資産管理会社などが出てきます。</p>
-    <p><b>政策保有株式</b>：取引関係の維持などのために持っている他社の株です。「株式の保有状況」に、上場株の銘柄ごとの株式数と金額（貸借対照表計上額）が載ります。相手も自社の株を持っているかどうかも書かれています。</p>
+    <p><b>政策保有株式</b>：取引関係の維持などのために持っている他社の株です。「株式の保有状況」に、上場株の銘柄ごとの株式数と金額（貸借対照表計上額）が載ります。相手も自社の株を持っているかどうかも書かれています。持株会社のグループでは、実際に株を持つ子会社（最大保有会社と、次に大きい会社）の分も持株会社の有報に載るので、それも持株会社の線として含めています。</p>
     <h3 style="font-size:16px;margin:14px 0 6px">持ち合い</h3>
     <p>互いに相手の株を持っている関係です。会社どうしの結びつきを強める一方で、株主としての目が甘くなるとして、近年は東証や機関投資家から縮小を求められています。年ごとに減っているかどうかも、この網で追えます。</p>
     <h3 style="font-size:16px;margin:14px 0 6px">示していないもの</h3>
